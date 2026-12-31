@@ -8,7 +8,7 @@
 // vrai dossier `e2e-parcours/` : rien n'est créé dans `scripts/`.
 //
 // Même méthode que T98a et T99b : base factice qui n'est pas PGlite, `main()`
-// refuse aussitôt (« Refusé : base PGlite uniquement. », code 1) sans rien
+// refuse aussitôt (« Refusé\u00a0: base PGlite uniquement. », code 1) sans rien
 // écrire. Ce refus prouve que `main()` est parti. Aucun réseau.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";

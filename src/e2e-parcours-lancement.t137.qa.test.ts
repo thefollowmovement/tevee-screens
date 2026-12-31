@@ -4,7 +4,7 @@
 //
 // Tout se passe dans un dossier temporaire (rien n'est créé dans `scripts/`).
 // Même méthode que T98a, T99b et T137 : base factice qui n'est pas PGlite,
-// `main()` refuse aussitôt (« Refusé : base PGlite uniquement. », code 1) sans
+// `main()` refuse aussitôt (« Refusé\u00a0: base PGlite uniquement. », code 1) sans
 // rien écrire ; ce refus prouve que `main()` est parti. Aucun réseau.
 import { spawnSync } from "node:child_process";
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";

@@ -33,6 +33,8 @@ beforeEach(() => {
 /**
  * Erreur écrite par le client Xibo d'aujourd'hui pour cette réponse : vrai
  * code (`XiboHttp`), fausse fonction `fetch` (aucun réseau).
+ * Copie de src/test-utils/xibo-error.ts (règle d'import de src/app : aucun
+ * fichier de test importable ici, voir src/architecture/import-boundaries.ts).
  */
 async function currentXiboError(method: XiboMethod, route: string, answer: { status: number; body: unknown }, retries = 0): Promise<Error> {
   const http = new XiboHttp({
@@ -47,7 +49,7 @@ async function currentXiboError(method: XiboMethod, route: string, answer: { sta
         : Response.json(answer.body, { status: answer.status }),
   });
   return http.request(method, route, { path: { displayId: 1 } }).then(
-    () => new Error(`${method} ${route} : aucune erreur`),
+    () => new Error(`${method} ${route}\u00a0: aucune erreur`),
     (error: unknown) => error as Error,
   );
 }
