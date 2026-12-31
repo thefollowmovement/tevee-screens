@@ -60,8 +60,10 @@ async function removeOnce(user: ReturnType<typeof userEvent.setup>, expectedCoun
 }
 
 it("deux campagnes bloquantes du même nom et une autre : trois liens, chacun vers la bonne fiche, sans clé en double", async () => {
-  // Les campagnes citées sont celles du client actuel de l'écran ; le second
-  // client sert à vérifier que chaque lien garde sa propre adresse.
+  // Le serveur ne cite que des campagnes du client actuel de l'écran : une
+  // campagne d'un autre client dans le même refus est un cas artificiel (jamais
+  // produit par le serveur), posé seulement pour vérifier que chaque lien garde
+  // sa propre adresse.
   const first = [link("camp-1", clientA, "Soldes"), link("camp-2", clientB, "Soldes"), link("camp-3", clientA, "Happy hour")];
   // Réponse suivante : la première « Soldes » est partie, l'ordre change.
   const second = [link("camp-3", clientA, "Happy hour"), link("camp-2", clientB, "Soldes")];
