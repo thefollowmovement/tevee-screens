@@ -126,14 +126,6 @@ function smtpSecretForms(smtpUrl: string): string[] {
 }
 
 /**
- * Ce que la vue de recherche (T144) repère, de gauche à droite : `\\`
- * (barre oblique échappée, lue d'abord et gardée : `\\n` n'est pas un retour
- * à la ligne) et suite d'espaces (insécables comprises) et d'échappements JSON
- * `\n`, `\r`, `\t`.
- */
-const SEARCH_RUNS = /\\\\|(?:\s|\\[nrt])+/g;
-
-/**
  * Vue de recherche (T144) : chaque suite d'espaces et d'échappements `\n`,
  * `\r`, `\t` devient une espace ordinaire ; le reste est copié par morceaux.
  * Table des suites : `runAt[k]` (position de l'espace dans la vue),
@@ -153,8 +145,12 @@ function searchView(text: string): SearchView {
   const parts: string[] = [];
   let length = 0; // longueur de la vue déjà écrite
   let cursor = 0;
-  SEARCH_RUNS.lastIndex = 0; // expression globale partagée : relue depuis le début
-  for (let match = SEARCH_RUNS.exec(text); match !== null; match = SEARCH_RUNS.exec(text)) {
+  // Ce qui est repéré, de gauche à droite : `\\` (barre oblique échappée, lue
+  // d'abord et gardée : `\\n` n'est pas un retour à la ligne) et suite
+  // d'espaces (insécables comprises) et d'échappements JSON `\n`, `\r`, `\t`.
+  // Expression propre à cet appel (T191) : aucun état partagé entre deux appels.
+  const runs = /\\\\|(?:\s|\\[nrt])+/g;
+  for (let match = runs.exec(text); match !== null; match = runs.exec(text)) {
     if (match[0] === "\\\\") continue;
     parts.push(text.slice(cursor, match.index), " ");
     length += match.index - cursor + 1;
@@ -226,9 +222,17 @@ function pushOccurrences(
  * qu'avant quand le secret était déjà trouvé tel quel).
  */
 export function redactSmtpSecrets(text: string, smtpUrl: string): string {
-  const ranges: [number, number][] = [];
+  return prepareSmtpRedaction(smtpUrl)(text);
+}
+
+/**
+ * Masquage de `redactSmtpSecrets` préparé pour une adresse SMTP (T191) : les
+ * formes du secret et leurs vues de recherche sont calculées une seule fois,
+ * puis la fonction rendue masque autant de textes que voulu, avec exactement
+ * le même résultat que `redactSmtpSecrets(text, smtpUrl)`.
+ */
+export function prepareSmtpRedaction(smtpUrl: string): (text: string) => string {
   const forms = smtpSecretForms(smtpUrl);
-  for (const form of forms) pushOccurrences(ranges, text, form, (at) => [at, at + form.length]);
   // Vue d'une forme sans espace = la forme elle-même : ses occurrences dans la
   // vue sont déjà trouvées par la recherche exacte. Seules les autres sont
   // cherchées, et la vue du texte n'est construite que s'il en reste (coût nul
@@ -236,6 +240,12 @@ export function redactSmtpSecrets(text: string, smtpUrl: string): string {
   const viewForms = new Set(
     forms.map((form) => searchView(form).view).filter((form) => form.length >= MIN_SECRET_LENGTH && form.includes(" ")),
   );
+  return (text) => redactWithForms(text, forms, viewForms);
+}
+
+function redactWithForms(text: string, forms: readonly string[], viewForms: ReadonlySet<string>): string {
+  const ranges: [number, number][] = [];
+  for (const form of forms) pushOccurrences(ranges, text, form, (at) => [at, at + form.length]);
   if (viewForms.size > 0) {
     const textView = searchView(text);
     for (const form of viewForms) {

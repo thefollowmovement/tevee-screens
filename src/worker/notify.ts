@@ -16,7 +16,7 @@
 //   ./email-state.ts). L'e-mail d'essai est à part : ./email-test.ts.
 import { and, asc, eq, gte, inArray, isNull, lt, lte, or } from "drizzle-orm";
 import { alerts, clients } from "@/server/db/schema";
-import { redactSmtpSecrets, type AlertEmailConfig } from "@/server/alerts/email-config";
+import { prepareSmtpRedaction, type AlertEmailConfig } from "@/server/alerts/email-config";
 import {
   alertOpenedAtText,
   alertTypeLabel,
@@ -459,9 +459,12 @@ export function safeEmailError(error: unknown, config: AlertEmailConfig, extraSe
   // Plus longs d'abord : le lien complet est masqué d'un seul tenant, avant le jeton qu'il contient.
   const extras = extraSecrets.filter((s) => s.length > 0).sort((a, b) => b.length - a.length);
   const maskExtras = (text: string) => extras.reduce((t, s) => t.split(s).join("…"), text);
+  // Formes du secret SMTP calculées une seule fois pour tout l'appel (T191),
+  // pas à chaque masquage : même résultat que `redactSmtpSecrets`.
+  const redactSmtp = config.enabled ? prepareSmtpRedaction(config.smtpUrl) : undefined;
   const mask = (text: string) => {
     const masked = maskExtras(text);
-    return config.enabled ? redactSmtpSecrets(masked, config.smtpUrl) : masked;
+    return redactSmtp ? redactSmtp(masked) : masked;
   };
   // Toute suite d'espaces (insécables comprises) → une espace ordinaire (T102c1
   // tour 2) : un secret renvoyé avec une autre sorte d'espace est retrouvé au
