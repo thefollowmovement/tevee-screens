@@ -117,11 +117,13 @@ describe("T137 : comparaison sur la diffusion dans « Hash Cond » / « Merge Co
     // L'index de la diffusion sert ailleurs dans le plan : le refus ne vient pas du premier critère.
     Plans: [byIndex(), { "Node Type": "Hash Join", "Hash Cond": cond(broadcast), Plans: [broadcasts(), { "Node Type": "Hash", Plans: [jobsScan] }] }],
   });
-  const CAS: readonly [string, (broadcast: boolean) => PlanNode][] = [
-    ["Hash Cond, jobs lue en entier (Seq Scan)", (b) => hashJoin(b, { "Node Type": "Seq Scan", "Relation Name": "jobs" })],
+  /** Nom du cas, plan (avec ou sans la comparaison sur la diffusion), type du seul nœud que la règle doit signaler. */
+  const CAS: readonly [string, (broadcast: boolean) => PlanNode, string][] = [
+    ["Hash Cond, jobs lue en entier (Seq Scan)", (b) => hashJoin(b, { "Node Type": "Seq Scan", "Relation Name": "jobs" }), "Hash Join"],
     [
       "Hash Cond, jobs lue par jobs_client_id_idx (Index Scan)",
       (b) => hashJoin(b, { "Node Type": "Index Scan", "Relation Name": "jobs", "Index Name": "jobs_client_id_idx" }),
+      "Hash Join",
     ],
     [
       "Merge Cond, jobs lue par jobs_type_client_idx (Bitmap Index Scan)",
@@ -148,10 +150,12 @@ describe("T137 : comparaison sur la diffusion dans « Hash Cond » / « Merge Co
           },
         ],
       }),
+      "Merge Join",
     ],
     [
       "Filter d'un Subquery Scan (sans nom de table)",
       (b) => ({ "Node Type": "Subquery Scan", Filter: cond(b), Plans: [{ "Node Type": "Limit", Plans: [byIndex()] }] }),
+      "Subquery Scan",
     ],
     [
       "Filter d'un CTE Scan (sans nom de table)",
@@ -159,10 +163,11 @@ describe("T137 : comparaison sur la diffusion dans « Hash Cond » / « Merge Co
         "Node Type": "Nested Loop",
         Plans: [{ ...byIndex(), "Parent Relationship": "InitPlan" }, { "Node Type": "CTE Scan", Filter: cond(b) }, broadcasts()],
       }),
+      "CTE Scan",
     ],
   ];
 
-  it.each(CAS)("%s : vue", (_nom, plan) => {
+  it.each(CAS)("%s : vue", (_nom, plan, flaggedType) => {
     const flat = nodes(plan(true));
     expect(flat.map((n) => n["Index Name"])).toContain(INDEX);
     // Les critères d'avant T137 le laissaient passer.
@@ -170,8 +175,11 @@ describe("T137 : comparaison sur la diffusion dans « Hash Cond » / « Merge Co
       flat.filter((n) => (n["Relation Name"] === "jobs" && n.Filter?.includes("'broadcastId'")) || n["Join Filter"]?.includes("'broadcastId'")),
     ).toEqual([]);
     expect(() => expectIndexed(flat)).toThrow();
-    // Refusé pour la bonne raison : la règle partagée voit la comparaison après coup (pas une autre erreur).
-    expect(flat.filter(comparesBroadcastAfter).length).toBeGreaterThan(0);
+    // Refusé pour la bonne raison : la règle partagée voit la comparaison après coup (pas une autre erreur),
+    // et sur le seul nœud attendu (T188 : pas seulement « au moins un »).
+    const expected = flat.filter((n) => n["Node Type"] === flaggedType);
+    expect(expected).toHaveLength(1);
+    expect(flat.filter(comparesBroadcastAfter)).toEqual(expected);
   });
 
   it.each(CAS)("témoin, %s sans la comparaison sur la diffusion : passe", (_nom, plan) => {
