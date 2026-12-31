@@ -60,8 +60,13 @@ const TEAM_TEXTS = {
 const escapeHtml = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
-/** Retours à la ligne et caractères de contrôle d'un nom saisi : retirés (en-tête et texte propres). */
-const oneLine = (text: string) => text.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+/**
+ * Retours à la ligne et caractères de contrôle d'un nom saisi : retirés (en-tête
+ * et texte propres). C0, DEL et, depuis T191, C1 (U+0080 à U+009F, dont NEL
+ * U+0085) et les séparateurs U+2028/U+2029 deviennent une espace, comme
+ * `oneLine` de l'e-mail d'alerte (`notify.ts`).
+ */
+const oneLine = (text: string) => text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").trim();
 
 export function buildInvitationEmail(input: InvitationEmailInput): { subject: string; text: string; html: string } {
   const t = input.clientName === null ? TEAM_TEXTS[input.locale] : TEXTS[input.locale];

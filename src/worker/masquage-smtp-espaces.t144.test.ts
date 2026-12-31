@@ -211,7 +211,7 @@ describe("témoins : rien d'autre ne change", () => {
 describe("textes de plusieurs Mo, mot de passe qui contient une espace (vue de recherche construite) : < 2 s", () => {
   const spaced = configFor("Mot%20de%20passe-qa2").smtpUrl;
 
-  it("8 Mo d'un seul caractère : rendu tel quel, pas d'explosion mémoire (tas < +150 Mo pendant l'appel)", () => {
+  it("8 Mo d'un seul caractère : rendu tel quel, pas d'explosion mémoire (tas gardé après l'appel < +150 Mo ; le pic pendant l'appel n'est pas mesuré)", () => {
     const text = "a".repeat(8 * 1024 * 1024);
     const before = process.memoryUsage().heapUsed;
     const t0 = performance.now();
