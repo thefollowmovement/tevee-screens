@@ -7,7 +7,8 @@
 // d'alerte à reconnaître. Les commandes à recopier, entre « », gardent des
 // espaces ordinaires.
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { databaseProblems } from "@/server/db/compatibility";
@@ -49,11 +50,15 @@ const TEST_HELPERS = new Set([
   "src/server/auth/test-fixtures.ts",
 ]);
 
-/** Tous les fichiers de code de src/server/auth (sous-dossiers compris), hors tests et aides aux tests. */
-function authFiles(dir = "src/server/auth"): string[] {
-  return readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((entry) => {
+/**
+ * Tous les fichiers de code de src/server/auth (sous-dossiers compris), hors
+ * tests et aides aux tests. `root` : racine du dépôt (un dossier temporaire
+ * dans le test du filtre).
+ */
+function authFiles(dir = "src/server/auth", root = ROOT): string[] {
+  return readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((entry) => {
     const file = `${dir}/${entry.name}`;
-    if (entry.isDirectory()) return authFiles(file);
+    if (entry.isDirectory()) return authFiles(file, root);
     if (!/\.tsx?$/.test(entry.name) || /\.test\.tsx?$/.test(entry.name) || TEST_HELPERS.has(file)) return [];
     return [file];
   });
@@ -167,6 +172,25 @@ describe("sources du périmètre : insécable écrite \\u00a0 avant « ; : ? ! �
     expect(FILES.filter((file) => TEST_HELPERS.has(file) || /\.test\./.test(file))).toEqual([]);
     // Les aides exclues existent bien à ce chemin : une exclusion périmée ne cache rien.
     expect([...TEST_HELPERS].filter((file) => !existsSync(path.join(ROOT, file)))).toEqual([]);
+  });
+
+  it("un fichier de code nommé comme une aide aux tests, mais dans un sous-dossier, reste balayé", () => {
+    // Faux dépôt dans un dossier temporaire, hors du dépôt : rien n'est créé dans src/.
+    const racine = mkdtempSync(path.join(os.tmpdir(), "tevee-t190-auth-"));
+    try {
+      const noms = [...TEST_HELPERS].map((file) => path.posix.basename(file));
+      expect(noms).toEqual(["auth-test-helpers.ts", "qa-helpers.ts", "horloge-test-helpers.ts", "test-fixtures.ts"]);
+      for (const dir of ["src/server/auth", "src/server/auth/repositories", "src/server/auth/outils/profond"]) {
+        mkdirSync(path.join(racine, dir), { recursive: true });
+        for (const nom of [...noms, "vrai-code.ts", "vrai-code.test.ts"]) writeFileSync(path.join(racine, dir, nom), "export {};\n");
+      }
+      const sous = (dir: string) => [...noms, "vrai-code.ts"].map((nom) => `${dir}/${nom}`);
+      expect(authFiles("src/server/auth", racine).sort()).toEqual(
+        ["src/server/auth/vrai-code.ts", ...sous("src/server/auth/repositories"), ...sous("src/server/auth/outils/profond")].sort(),
+      );
+    } finally {
+      rmSync(racine, { recursive: true, force: true });
+    }
   });
 
   it.each(FILES)("%s : aucune espace ordinaire ni fine avant « ; : ? ! » dans les textes", (file) => {
