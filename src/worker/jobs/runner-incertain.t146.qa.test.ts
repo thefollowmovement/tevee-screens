@@ -125,7 +125,8 @@ describe("QA T146 — plusieurs vérifications en échec d'affilée", () => {
     expect(calls).toEqual({ verify: 3, run: 1 });
   });
 
-  it("Xibo injoignable à chaque vérification jusqu'au plafond : échec définitif incertain, message de Xibo, pas de suffixe d'erreur interne", async () => {
+  // T193 : l'alerte dit maintenant aussi « résultat incertain » pour une erreur Xibo (avant : pas de suffixe).
+  it("Xibo injoignable à chaque vérification jusqu'au plafond : échec définitif incertain, message de Xibo, alerte (non interne) avec le suffixe", async () => {
     await bench();
     const { calls, handlers } = scripted([throwing(() => new XiboUnavailableError("Xibo est injoignable."))]);
     const id = await abandonedJob();
@@ -140,7 +141,9 @@ describe("QA T146 — plusieurs vérifications en échec d'affilée", () => {
     expect(calls.verify).toBe(b!.deps.config.jobMaxAttempts - 1);
     const opened = await jobAlerts(id);
     expect(opened).toHaveLength(1);
-    expect(opened[0]!.message).not.toContain(SUFFIX);
+    expect(opened[0]!.message).toBe(
+      `[tâche ${id}] Tâche « ${jobTypeLabel("publish")} » en échec\u00a0: Xibo est injoignable.${SUFFIX}`,
+    );
     expect(opened[0]!.details.internal).toBeUndefined();
   });
 });

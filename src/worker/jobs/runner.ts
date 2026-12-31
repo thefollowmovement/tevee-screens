@@ -185,6 +185,16 @@ export const INTERNAL_ERROR_RETRY = "Erreur interne\u00a0; nouvel essai prévu."
 /** T125 : message de `JobLeaseLostError` (jamais montré : la tâche n'est plus à ce worker). */
 const LEASE_LOST_MARK = "Bail perdu\u00a0: marque non écrite.";
 export const INTERNAL_ERROR_FINAL = "Erreur interne\u00a0: l'équipe Tevee a été alertée.";
+/**
+ * T146, T193 : fin du détail de l'alerte (équipe Tevee) d'un échec définitif
+ * au résultat incertain, sur une erreur interne comme sur une erreur Xibo.
+ * Jamais dans le texte de la tâche (ce que voit le commerçant).
+ */
+const UNCERTAIN_ALERT_SUFFIX = " (résultat incertain\u00a0: vérifier dans Xibo)";
+/** Ajoute `UNCERTAIN_ALERT_SUFFIX`, sauf si le texte se termine déjà par lui. */
+function withUncertainSuffix(text: string): string {
+  return text.endsWith(UNCERTAIN_ALERT_SUFFIX) ? text : `${text}${UNCERTAIN_ALERT_SUFFIX}`;
+}
 
 /**
  * Prend le prochain job disponible (ou null). Ordre : date de création ; une
@@ -407,6 +417,9 @@ export async function runNextJob(
    * Échec définitif : écrit le job puis ouvre son alerte (une seule par tâche,
    * T12). `internalError` : détail d'une erreur imprévue, pour l'équipe Tevee.
    * `teamDetail` (T87a) : texte de l'alerte à la place de `message`, que voit le commerçant.
+   * Suffixe « résultat incertain » (T146, T193) : ajouté ici à `internalError`, et par
+   * `handleError` à `teamDetail` ; les textes du runner gardés incertains
+   * (`INTERRUPTED_TOO_OFTEN`, tâche sans vérification) disent déjà « vérifier dans Xibo ».
    */
   const fail = async (message: string, uncertain = false, internalError?: string, alert = true, teamDetail = message) => {
     await write({
@@ -420,7 +433,7 @@ export async function runNextJob(
     await openJobFailedAlert(
       deps,
       job,
-      internalError ? `${internalError}${uncertain ? " (résultat incertain\u00a0: vérifier dans Xibo)" : ""}` : teamDetail,
+      internalError ? (uncertain ? withUncertainSuffix(internalError) : internalError) : teamDetail,
       { internal: internalError !== undefined },
     );
   };
@@ -543,7 +556,8 @@ async function handleError(
     return;
   }
 
-  // T146 : incertitude de l'erreur, ou incertitude d'avant que la vérification n'a pas levée.
+  // T146 : résultat incertain si l'erreur elle-même le dit, ou si une incertitude
+  // d'un essai précédent est encore ouverte (la vérification n'a pas pu conclure).
   const uncertain = uncertaintyOpen || (error instanceof XiboError && error.resultatIncertain);
   // Erreur imprévue (bug, base…) : ni une erreur Xibo, ni une erreur prévue par le handler.
   const unexpected = !(error instanceof XiboError) && !(error instanceof JobRetryableError);
@@ -560,7 +574,10 @@ async function handleError(
       // Le détail de l'erreur interne va dans l'alerte (équipe Tevee), pas dans la tâche.
       await fail(INTERNAL_ERROR_FINAL, uncertain, errorMessage(error));
     } else {
-      await fail((error as Error).message, uncertain, undefined, true, error instanceof XiboError ? error.teamDetail : undefined);
+      // T193 : résultat incertain → l'alerte (équipe Tevee) le dit aussi, après `teamDetail` (T87a)
+      // ou le message ; le texte de la tâche reste le message de l'erreur.
+      const detail = (error instanceof XiboError ? error.teamDetail : undefined) ?? (error as Error).message;
+      await fail((error as Error).message, uncertain, undefined, true, uncertain ? withUncertainSuffix(detail) : detail);
     }
     return;
   }
