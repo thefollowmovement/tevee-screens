@@ -13,7 +13,7 @@ import { createCampaign, deleteCampaign, pauseCampaign } from "@/server/campaign
 import { campaigns, campaignXiboEvents, expressBroadcasts, jobs, media, screens } from "@/server/db/schema";
 import { cancelExpressBroadcast, createExpressBroadcast } from "@/server/express/service";
 import { assignScreen } from "@/server/screens/assignment";
-import { campaignEventId } from "@/test-utils/campaign-on-screen";
+import { campaignEventId, expressEventId } from "@/test-utils/campaign-on-screen";
 import { expressWorkerHelpers } from "@/test-utils/express-worker";
 import { EXPRESS_RETRY_DELAY_MS, scheduleExpressCleanups } from "./jobs/express";
 import { closeSharedDatabase, createBench, type Bench } from "./test-utils";
@@ -123,8 +123,8 @@ async function launch(screenId = b.ids.screen3) {
     { data, now: now() },
   );
   await runAll();
-  const [row] = await db().select().from(expressBroadcasts).where(eq(expressBroadcasts.id, broadcast.id));
-  return { id: broadcast.id, eventId: row!.xiboEventId! };
+  // T185 : échoue avec l'état de la tâche express si la diffusion n'a pas de passage.
+  return { id: broadcast.id, eventId: await expressEventId(db(), broadcast.id) };
 }
 const campaignJobs = async (id: string) =>
   (await db().select().from(jobs).where(eq(jobs.type, "sync_campaign")).orderBy(asc(jobs.createdAt), asc(jobs.id))).filter(
