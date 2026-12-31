@@ -57,7 +57,10 @@ const byIndex = (nodeType: "Index Scan" | "Index Only Scan", indexCond: string |
   "Index Name": INDEX,
   ...(indexCond === undefined ? {} : { "Index Cond": indexCond }),
 });
-/** `Bitmap Heap Scan` : c'est le `Bitmap Index Scan` en dessous qui porte le nom de l'index et l'`Index Cond`. */
+/**
+ * `Bitmap Heap Scan` : c'est le `Bitmap Index Scan` en dessous qui porte le nom de l'index et l'`Index Cond`.
+ * Le `Recheck Cond` (champ de `PlanNode` depuis T188) est écrit comme la base l'écrit, mais la règle ne le lit pas.
+ */
 const bitmap = (indexCond: string | undefined): PlanNode => ({
   "Node Type": "Bitmap Heap Scan",
   "Relation Name": "jobs",
@@ -142,7 +145,7 @@ describe("T140 — l'index de la diffusion lu sans la diffusion est un parcours 
       "Relation Name": "jobs",
       Plans: [{ "Node Type": "Bitmap Index Scan", "Index Name": INDEX, "Index Cond": CLIENT_ONLY }],
     };
-    const withRecheck = { ...scan, "Recheck Cond": WITH_BROADCAST } as PlanNode;
+    const withRecheck: PlanNode = { ...scan, "Recheck Cond": WITH_BROADCAST };
     expect(comparesBroadcastAfter(hashJoin(BROADCAST, withRecheck))).toBe(true);
   });
 });

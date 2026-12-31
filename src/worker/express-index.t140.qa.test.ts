@@ -1,7 +1,8 @@
 // QA T140 : la règle partagée `comparesBroadcastAfter`
 // (src/test-utils/query-plan.ts) compte l'index de la diffusion
 // (`jobs_client_broadcast_type_idx`) comme un parcours large quand son
-// `Index Cond` ne contient pas `'broadcastId'`. Cas limites :
+// `Index Cond` ne contient pas `'broadcastId'` (depuis T188 : ne compare pas
+// la diffusion par une égalité). Cas limites :
 //   1. plans écrits à la main, passés à `expectIndexed` TELLE QU'ELLE EST dans
 //      express-index.t56.test.ts (lue, transpilée, comme express-index.t140) :
 //      BitmapAnd / BitmapOr, autres écritures de la diffusion dans l'`Index
@@ -10,12 +11,12 @@
 //   2. vrais plans de PGlite, AVEC `jobs_client_id_idx` présent (le cas exact
 //      vu par la QA de T137) : Hash Join, Merge Join (l'ordre de l'index sert
 //      la jointure), jointures externe / semi / anti, sous-requête, CTE ;
-//   3. limites connues (non bloquantes, aucune requête de l'application ne les
-//      écrit) : une condition sur la diffusion qui n'est PAS une égalité
-//      (`IS NOT NULL`, plage) dans l'`Index Cond` fait passer
-//      la lecture pour « par la diffusion » alors qu'elle rend toutes les
-//      tâches du client. Ces tests figent le comportement actuel : si la règle
-//      est resserrée, les inverser.
+//   3. anciennes limites, levées par T188 (aucune requête de l'application ne
+//      les écrit) : une condition sur la diffusion qui n'est PAS une égalité
+//      (`IS NOT NULL`, plage) dans l'`Index Cond` faisait passer la lecture
+//      pour « par la diffusion » alors qu'elle rend toutes les tâches du
+//      client. La règle ne compte plus que l'égalité : ces tests, inversés,
+//      vérifient qu'elles sont signalées.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -356,37 +357,36 @@ describe("QA T140 — vrais plans de PGlite, tous les index présents", () => {
   });
 });
 
-describe("QA T140 — limites connues (non bloquantes) : condition sur la diffusion qui n'est pas une égalité", () => {
-  // La règle lit seulement « 'broadcastId' présent dans l'Index Cond ». Une
-  // condition `IS NOT NULL` ou une plage sur la diffusion y met le
-  // mot, alors que la lecture rend (presque) toutes les tâches du client. Aucune
-  // requête de l'application n'écrit cela aujourd'hui. Si la règle est
-  // resserrée (égalité ou `= ANY` seulement), inverser ces tests.
+describe("QA T140 — anciennes limites (levées par T188) : condition sur la diffusion qui n'est pas une égalité", () => {
+  // Avant T188, la règle lisait seulement « 'broadcastId' présent dans l'Index
+  // Cond ». Une condition `IS NOT NULL` ou une plage sur la diffusion y met le
+  // mot, alors que la lecture rend (presque) toutes les tâches du client.
+  // Depuis T188, seule une égalité (`=`, `= ANY`) compte : tests inversés.
   it.each([
     ["IS NOT NULL", "j.payload ->> 'broadcastId' IS NOT NULL", "IS NOT NULL"],
     ["plage (> '')", "j.payload ->> 'broadcastId' > ''", "> ''::text"],
-  ])("Hash Join, Index Cond client + %s sur la diffusion : NON signalé aujourd'hui", async (_nom, where, written) => {
+  ])("Hash Join, Index Cond client + %s sur la diffusion : signalé (T188)", async (_nom, where, written) => {
     const plan = await realPlan(HASH_ONLY, `${JOIN} WHERE j.client_id = '${f.ids.A}' AND ${where}`);
     const scans = broadcastScans(plan);
     expect(scans).toHaveLength(1);
     expect(scans[0]!["Index Cond"]).toContain("'broadcastId'");
     expect(scans[0]!["Index Cond"]).toContain(written);
-    expect(flaggedTypes(plan)).toEqual([]);
+    expect(flaggedTypes(plan)).toEqual(["Hash Join"]);
   });
 
-  it("préfixe LIKE (changé en plage dans l'Index Cond) : la jointure n'est pas signalée, mais le parcours l'est par son Filter (règle de T56)", async () => {
+  it("préfixe LIKE (changé en plage dans l'Index Cond) : la jointure est signalée (T188), et le parcours par son Filter (règle de T56)", async () => {
     const plan = await realPlan(HASH_ONLY, `${JOIN} WHERE j.client_id = '${f.ids.A}' AND j.payload ->> 'broadcastId' LIKE 't56-%'`);
     const scans = broadcastScans(plan);
     expect(scans).toHaveLength(1);
     expect(scans[0]!["Index Cond"]).toContain(">= 't56-'::text");
     expect(scans[0]!.Filter).toContain("'broadcastId'");
-    expect(flaggedTypes(plan)).toEqual(["Index Scan"]);
+    expect(flaggedTypes(plan)).toEqual(["Hash Join", "Index Scan"]);
     expect(() => expectIndexed(plan)).toThrow();
   });
 
-  it("la valeur 'broadcastId' comparée au client (texte, pas la clé) : NON signalé aujourd'hui", async () => {
+  it("la valeur 'broadcastId' comparée au client (texte, pas la clé) : signalé (T188)", async () => {
     const plan = await realPlan(HASH_ONLY, `${JOIN} WHERE j.client_id = 'broadcastId'`);
     expect(broadcastScans(plan)[0]!["Index Cond"]).toBe("(client_id = 'broadcastId'::text)");
-    expect(flaggedTypes(plan)).toEqual([]);
+    expect(flaggedTypes(plan)).toEqual(["Hash Join"]);
   });
 });
