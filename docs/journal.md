@@ -2,6 +2,29 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-31 12:05 — Session automatique
+- Point de départ : T190 et T191 étaient « En cours » (relus et validés, il manquait la fin de la 2e vérification complète). Je les ai terminés en premier, puis j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : « T145 — reprises » est devenue **T192** et « T146 — reprises » est devenue **T193**, faits en parallèle.
+- Tickets fusionnés :
+  - **T190** (commit de fusion f123bdbb) : seulement des tests et un commentaire (aide de test commune pour les faux programmes PostgreSQL, texte exact du refus « une autre restauration est déjà en cours dans ce dossier. »).
+  - **T191** (commit de fusion f47920ed) : le masquage du mot de passe SMTP dans les erreurs d'e-mail est préparé une seule fois par erreur (résultat strictement identique) ; l'e-mail d'invitation retire aussi quelques caractères de contrôle rares (comme le « retour à la ligne » caché qu'on récupère en copiant depuis Word ou un PDF).
+  - Contrôles faits par moi avant la fusion : sur la branche réunie `integ/T190-T191` (avec `develop`, qui n'avait changé que des documents), j'ai lancé les **1 049 fichiers de tests** qui n'avaient pas encore tourné à la 2e vérification (dont les 22 qui lisent la documentation) : **tous verts** (18 904 tests, vrai ffmpeg). Avec les 203 de la session précédente, toute la suite est verte une deuxième fois. Lint, types et construction étaient déjà verts sur le même code. L'arbre fusionné dans `develop` est identique à celui vérifié (hors `docs/backlog.md` et la note de vérification).
+  - **T192** (commit de fusion d9b46fec) : seulement des tests et des commentaires. L'outil de test qui vérifie les espaces insécables dans les textes du code existait en sept copies ; il n'y en a plus qu'une (`src/test-utils/literal-parts.ts`), plus stricte dans ses messages. Relecteur **approuvé**, QA **validée** (30 cas de plus, 23 défauts glissés exprès, tous vus).
+  - **T193** (commit de fusion 0f981acd) : quand une tâche échoue pour de bon sur une erreur de Xibo alors qu'on ne sait pas si Xibo a fait l'action (par exemple Xibo coupé pendant un envoi), l'alerte de l'équipe Tevee (page /admin et e-mail d'alerte) finit maintenant par « (résultat incertain : vérifier dans Xibo) », comme c'était déjà le cas pour une erreur interne. Rien ne change pour les commerçants. Relecteur **approuvé**, QA **validée** (22 cas de plus dont des parcours avec le Xibo simulé, 12 défauts glissés exprès, tous vus).
+  - Contrôles faits par moi avant la fusion : sur la branche réunie `integ/T192-T193` (avec `develop`, qui contenait déjà T190 et T191), **toute la suite verte** (1 234 fichiers, 23 893 tests, vrai ffmpeg, 70 minutes), lint, types et construction (`npm run build`) verts. L'arbre fusionné dans `develop` est identique à celui vérifié.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T192 : les sept copies de l'outil de test qui lit les textes du code n'étaient pas toutes pareilles ; on garde la version la plus complète (celle qui sait sauter les expressions régulières). Conséquence voulue : un cas de test qui « échouait » avant est maintenant « lu exactement » ; la variante qui doit échouer est gardée à côté. Le relecteur et la QA ont vérifié, chacun par son propre script, que cette version voit exactement les mêmes textes que l'ancienne sur tous les fichiers contrôlés, et la QA a ajouté un contrôle permanent qui la compare à l'analyseur de TypeScript.
+  - (Chef) T193 : le suffixe « (résultat incertain : vérifier dans Xibo) » est ajouté seulement pour une erreur Xibo (ou prévue par la tâche) ; il n'est pas ajouté aux deux messages du worker qui disent déjà « vérifier dans Xibo », pour ne pas le répéter. Il n'est jamais montré au commerçant.
+  - (Chef) Remarques non bloquantes : nouvelles sections « T192 — reprises » et « T193 — reprises » du backlog. La plus utile : une alerte d'équipe très longue (plus de 870 caractères environ) perdrait le suffixe à la coupe des 1 000 caractères ; sans effet aujourd'hui (les textes de Xibo sont coupés à 500).
+  - Toujours en attente de votre décision (pas urgent) : les mêmes que dans l'entrée précédente (client réactivé pendant une publication, vrai `next.config`, `--locale`/`--lc-ctype`, plafond d'essais pour un retrait de diffusion express, T30b, « dernière connexion », liste blanche des scripts, texte « Corrigez le point signalé plus haut »).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. (T193, quand vous en avez l'occasion) Provoquer une coupure du CMS Xibo pendant une écriture (par exemple redémarrer le CMS pendant l'envoi d'une vidéo ou une publication) et attendre la fin des essais automatiques : l'alerte sur la page /admin et l'e-mail d'alerte doivent finir par « (résultat incertain : vérifier dans Xibo) » ; l'écran du commerçant ne doit montrer que son message habituel, sans ce texte. Si Xibo renvoie un très long message d'erreur, l'alerte doit rester lisible.
+  2. (T190, T191, T192) Rien côté Xibo.
+  3. (T191, quand l'envoi d'e-mails réel est réglé, pas urgent) Inviter un compte dont le nom a été collé depuis Word ou un PDF : la salutation de l'e-mail doit tenir sur une seule ligne.
+  4. (T142, toujours ouvert) Sur la base de production : `SHOW server_encoding;` doit répondre `UTF8`.
+- Prochain ticket : plus rien « En cours ». La plus ancienne section « reprises » non traitée : « T147 — reprises » (puis T148, T149…).
+
+
 ## 2026-12-31 09:05 — Session automatique
 - Point de départ : plus rien « En cours ». Comme prévu par le manuel, j'ai transformé en tickets les plus anciennes sections « reprises » pas encore traitées : « T142 — reprises » et « T143 — reprises » sont devenues **T190**, « T144 — reprises » est devenue **T191**. Les deux ont été faits en parallèle.
 - Tickets fusionnés : aucun cette fois (voir plus bas : ils sont prêts, il manque seulement la fin d'une vérification).
