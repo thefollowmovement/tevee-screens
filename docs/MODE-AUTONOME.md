@@ -63,6 +63,8 @@ Le verrou est la branche distante `verrou/equipe` (jamais fusionnée, jamais sur
 - Le test d'hygiène du dépôt n'accepte que des URL locales ou `example.com` dans le code et les tests. Tout nouveau fichier de test, QA comprise : lancer `src/repo-hygiene.qa.test.ts` avant de rendre la main (quelques secondes). Oublié le 2026-12-21 (T85a) : adresses piégées écrites en toutes lettres, rouge vu seulement sur la branche réunie.
 - N'écris **jamais** en toutes lettres, dans un fichier du dépôt, le nom de la variable interne de Next (deux soulignés, NEXT, PRIVATE) : le test d'architecture le refuse. Écris « variable interne de Next ».
 - Jamais de jargon Xibo, de chemin d'API ni de code HTTP dans ce que voit le commerçant.
+- **Vérification lancée sur une réunion ratée** (2026-12-31) : un conflit dans `docs/decisions.md` a arrêté la réunion, mais la vérification complète est partie quand même (commandes séparées par des retours à la ligne). Lancer la vérification seulement après `git status --short` vide sur la branche réunie, et enchaîner par `&&`. Le lien `node_modules` doit être posé avant (sinon la vérification s'arrête en une seconde).
+- Défauts glissés par la QA sans en laisser un pendant l'attente du verrou des tests (QA T186) : prendre soi-même le verrou, `flock -w 1500 /tmp/claude-0/tests.lock <script>`, et lancer dans ce script `npx vitest run --maxWorkers=1` directement (pas `vt.sh`, qui attendrait le verrou déjà pris).
 
 ## 4. Budget de temps et fin de session
 
