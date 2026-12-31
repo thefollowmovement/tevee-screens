@@ -56,7 +56,8 @@ export async function campaignEventId(db: Database, campaignId: string): Promise
  * avec un message clair si la diffusion n'existe pas ou n'a pas de passage :
  * statut, nombre d'essais et erreur de la dernière tâche `sync_express` de
  * cette diffusion et de son client (triée par `createdAt` puis `id`), au lieu
- * d'un `undefined`.
+ * d'un `undefined`. Contrairement à `campaignEventId`, le passage est rendu dès
+ * qu'il existe, quel que soit l'état de la tâche (asymétrie voulue).
  */
 export async function expressEventId(db: Database, broadcastId: string): Promise<number> {
   const [row] = await db.select().from(expressBroadcasts).where(eq(expressBroadcasts.id, broadcastId));

@@ -6,7 +6,7 @@
 // - Campagne ou diffusion inconnue : message clair qui nomme l'identifiant.
 // - Diffusion express sans passage (Xibo simulé refuse la création) : message
 //   clair avec le statut, les essais et l'erreur de la dernière tâche, pas `undefined`.
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { createDataAccess, type DataAccess } from "@/server/auth";
 import { createCampaign } from "@/server/campaigns/service";
@@ -108,29 +108,44 @@ describe("T185 : campaignEventId lit la tâche du client de la campagne", () => 
 });
 
 describe("T185 : campaignEventId, campagne sur plusieurs écrans", () => {
-  it("deux passages : le plus ancien est rendu, à chaque appel", async () => {
+  // Chaque cas se joue dans les deux sens (passage attendu au plus grand puis au
+  // plus petit numéro Xibo). La ligne attendue est modifiée EN DERNIER : Postgres
+  // réécrit une ligne modifiée en fin de table, donc sans le tri de
+  // `campaignEventId` elle ressortirait la seconde et le test échouerait.
+  const sens = [
+    { attendu: "le plus grand numéro Xibo", high: true },
+    { attendu: "le plus petit numéro Xibo", high: false },
+  ];
+  async function twoEvents() {
     const mediaId = await setup();
     const id = await campaignOf(mediaId, [bench().ids.screen1, bench().ids.screen3]);
     const events = await eventsOf(id);
     expect(events).toHaveLength(2);
     const [low, high] = events.toSorted((x, y) => x.xiboEventId - y.xiboEventId);
-    // Le passage au plus grand numéro Xibo est le plus ancien : l'ordre ne suit pas le numéro.
+    expect(low!.xiboEventId).toBeLessThan(high!.xiboEventId);
+    return { id, low: low!, high: high! };
+  }
+
+  it.each(sens)("deux passages : le plus ancien est rendu, à chaque appel (attendu : $attendu)", async (cas) => {
+    const { id, low, high } = await twoEvents();
+    const [expected, other] = cas.high ? [high, low] : [low, high];
     const base = bench().deps.now().getTime();
-    await db().update(campaignXiboEvents).set({ createdAt: new Date(base - 60_000) }).where(eq(campaignXiboEvents.id, high!.id));
-    await db().update(campaignXiboEvents).set({ createdAt: new Date(base) }).where(eq(campaignXiboEvents.id, low!.id));
-    for (let i = 0; i < 5; i++) expect(await campaignEventId(db(), id)).toBe(high!.xiboEventId);
+    await db().update(campaignXiboEvents).set({ createdAt: new Date(base) }).where(eq(campaignXiboEvents.id, other.id));
+    await db().update(campaignXiboEvents).set({ createdAt: new Date(base - 60_000) }).where(eq(campaignXiboEvents.id, expected.id));
+    for (let i = 0; i < 5; i++) expect(await campaignEventId(db(), id)).toBe(expected.xiboEventId);
   });
 
-  it("deux passages créés au même instant : départagés par l'identifiant (le plus petit), à chaque appel", async () => {
-    const mediaId = await setup();
-    const id = await campaignOf(mediaId, [bench().ids.screen1, bench().ids.screen3]);
-    const [low, high] = (await eventsOf(id)).toSorted((x, y) => x.xiboEventId - y.xiboEventId);
-    const at = new Date(bench().deps.now().getTime());
-    // Identifiants choisis pour que le plus petit soit celui du plus grand numéro Xibo.
-    await db().update(campaignXiboEvents).set({ id: "t185-evt-a", createdAt: at }).where(eq(campaignXiboEvents.id, high!.id));
-    await db().update(campaignXiboEvents).set({ id: "t185-evt-b", createdAt: at }).where(eq(campaignXiboEvents.id, low!.id));
-    for (let i = 0; i < 5; i++) expect(await campaignEventId(db(), id)).toBe(high!.xiboEventId);
-  });
+  it.each(sens)(
+    "deux passages créés au même instant : départagés par l'identifiant (le plus petit), à chaque appel (attendu : $attendu)",
+    async (cas) => {
+      const { id, low, high } = await twoEvents();
+      const [expected, other] = cas.high ? [high, low] : [low, high];
+      const at = new Date(bench().deps.now().getTime());
+      await db().update(campaignXiboEvents).set({ id: "t185-evt-b", createdAt: at }).where(eq(campaignXiboEvents.id, other.id));
+      await db().update(campaignXiboEvents).set({ id: "t185-evt-a", createdAt: at }).where(eq(campaignXiboEvents.id, expected.id));
+      for (let i = 0; i < 5; i++) expect(await campaignEventId(db(), id)).toBe(expected.xiboEventId);
+    },
+  );
 });
 
 describe("T185 : objets inconnus", () => {
@@ -162,7 +177,7 @@ describe("T185 : expressEventId (aide `launch()` de arret-incomplet.t88.qa)", ()
       .select()
       .from(jobs)
       .where(and(eq(jobs.type, "sync_express"), sql`${jobs.payload} ->> 'broadcastId' = ${broadcastId}`))
-      .orderBy(jobs.createdAt, jobs.id);
+      .orderBy(asc(jobs.createdAt), asc(jobs.id));
 
   it("diffusion lancée : rend le numéro Xibo de son passage", async () => {
     const mediaId = await setup();
