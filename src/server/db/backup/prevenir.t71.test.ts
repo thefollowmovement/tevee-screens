@@ -4,20 +4,16 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { baseMuette, baseVideAvant, fauxPostgres as faux, INFO, interrompu, MEDIA, VIDE } from "@/test-utils/faux-postgres";
 import { backup, listBackups, type BackupOptions } from "./backup";
-import { describeBackupError, readManifest, runTool, type DatabaseInfo, type RunTool } from "./common";
+import { describeBackupError, readManifest, runTool, type RunTool } from "./common";
 import { readBackups } from "./latest";
 import { restore, type RestoreOptions } from "./restore";
 
 const HEURE = 3_600_000;
 const JOUR = 24 * HEURE;
 const MAINTENANT = new Date("2026-12-17T02:30:00Z");
-const MEDIA = "media/00000000-0000-4000-8000-000000000001.mp4";
 const AUTRE = "media/00000000-0000-4000-8000-000000000002.mp4";
-const INFO: DatabaseInfo = {
-  serverMajor: 16, sizeBytes: 1000, objects: 50, lastMigration: 1_790_000_000_000, migrations: { status: "current" }, mediaFiles: [MEDIA], otherFiles: [],
-};
-const VIDE: DatabaseInfo = { ...INFO, objects: 0, lastMigration: null };
 
 let dossier: string;
 let stockage: string;
@@ -35,16 +31,7 @@ afterEach(() => {
   rmSync(dossier, { recursive: true, force: true });
 });
 
-/** Faux programmes de PostgreSQL ; `pendant` : appelé pendant la vraie commande. */
-const faux =
-  (options: { version?: number; code?: number; stderr?: string; pendant?: () => void } = {}): RunTool =>
-  async (command, args) => {
-    if (args[0] === "--version") return { code: 0, stdout: `${command} (PostgreSQL) ${options.version ?? 16}.4\n`, stderr: "" };
-    const sortie = args.find((a) => a.startsWith("--file="))?.slice(7);
-    if (sortie) writeFileSync(sortie, "copie de la base");
-    options.pendant?.();
-    return { code: options.code ?? 0, stdout: "", stderr: options.stderr ?? "" };
-  };
+// Faux programmes de PostgreSQL (`faux`), INFO, VIDE, MEDIA : src/test-utils/faux-postgres.ts.
 const env = (plus: Record<string, string> = {}) => ({
   DATABASE_URL: "postgres://u:p@hote.example.com/tevee", STORAGE_DIR: stockage, BACKUP_DIR: sauvegardes, ...plus,
 });
@@ -111,7 +98,7 @@ describe("médias de la base sans fichier", () => {
     const supprimer = async () => rmSync(path.join(stockage, AUTRE), { force: true });
     const inspect = vi.fn(async () => INFO).mockResolvedValueOnce(avant);
     expect((await sauver(MAINTENANT, { inspect, afterDump: supprimer })).missingMedia).toBe(0);
-    const muette = vi.fn(async (): Promise<DatabaseInfo> => Promise.reject(new Error("coupée"))).mockResolvedValueOnce(avant);
+    const muette = baseMuette(avant);
     expect((await sauver(MAINTENANT, { inspect: muette, afterDump: supprimer })).missingMedia).toBe(1);
   });
 });
@@ -166,8 +153,6 @@ describe("restauration", () => {
   });
 
   describe("arrêt demandé (Ctrl+C, SIGTERM)", () => {
-    const interrompu = () => Object.assign(new Error("Interrompu."), { name: "AbortError" });
-
     it("pg_restore a fini, ou a été coupé juste après l'enregistrement : mené au bout, et dit", async () => {
       for (const coupe of [false, true]) {
         const arret = new AbortController();
@@ -206,7 +191,7 @@ describe("restauration", () => {
         arret.abort();
         throw interrompu();
       };
-      const muette = () => vi.fn(async (): Promise<DatabaseInfo> => Promise.reject(new Error("coupée"))).mockResolvedValueOnce(VIDE);
+      const muette = () => baseMuette();
       expect(await message(restaurer({ signal: arret.signal, run: faux({ pendant }), inspect: muette() }))).toMatch(/on ne sait pas si elle est restaurée\. Les fichiers n'ont pas été mis en place/);
       expect(existsSync(cible)).toBe(false);
       expect(await message(restaurer({ inspect: muette() }))).toMatch(/la base est restaurée et les fichiers sont en place.*Ne recommencez pas/);
@@ -214,7 +199,7 @@ describe("restauration", () => {
     });
 
     it("pg_restore arrêté avant que la commande voie l'arrêt (terminal) : base vide, complète, ou à quelqu'un d'autre ; un vrai échec reste un échec", async () => {
-      const suite = (apres: DatabaseInfo) => vi.fn(async () => apres).mockResolvedValueOnce(VIDE);
+      const suite = baseVideAvant;
       for (const fin of [{ code: null }, { code: 1, stderr: "pg_restore: terminated by user" }]) {
         const run: RunTool = async (commande, args, options) => (args[0] === "--version" ? faux()(commande, args, options) : { stdout: "", stderr: "", ...fin });
         expect(await message(restaurer({ run, inspect: suite(VIDE) }))).toMatch(/commande interrompue\u00a0: la base est restée vide/);
