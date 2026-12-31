@@ -765,16 +765,22 @@ export const adminEn: AdminDictionary = {
   "admin.error.clientInactiveScreen": "This client is deactivated: reactivate it before assigning a screen to it.",
   "admin.error.screenJobRunning": "A task on this screen is running in Xibo: try again in a minute.",
   "admin.error.screenNotAssigned": "This screen isn't assigned to any client: assign it first.",
-  "admin.error.screenInUse": "First remove this screen from its current client's campaigns and broadcasts.",
   "admin.error.screenInCampaigns":
     "This screen is still part of campaigns of its current client: {names}. First remove it from these campaigns (from the client's space), or wait until their deletion is finished.",
   "admin.error.screenInCampaigns.link": "Client page for the campaign “{name}”",
+  "admin.error.screenInOtherClientCampaigns":
+    "This screen is still linked to campaigns of another client (client in brackets): {others}. For each one, open its client's space from the client page (link below), then delete the campaign or remove this screen from it.",
+  "admin.error.screenInCampaignsAndOtherClients":
+    "This screen is still part of campaigns of its current client: {names}. First remove it from these campaigns (from the client's space), or wait until their deletion is finished. It's also linked to campaigns of another client (client in brackets): {others}. For each one, open its client's space from the client page (link below), then delete the campaign or remove this screen from it.",
+  "admin.error.screenInOtherClientCampaigns.link": "Page of the client “{client}” (campaign “{name}”)",
   "admin.error.screenInExpress":
     "An express broadcast is still running on this screen, or couldn't be removed from it yet. If it's running, stop it (the client's “Express broadcast” page). If it was replaced and is waiting for the new one to start, remove it right away with “Stop now” (same page). Otherwise, the app keeps trying on its own: come back in a few minutes. Deactivated client: “Retry the stop” on their page.",
   "admin.error.noRestaurantYet": "This client has no restaurant yet: create one first.",
   "admin.error.screenDeleteAssigned": "This screen is assigned to a client: first remove it from the client.",
   "admin.error.screenDeleteCampaigns":
     "This screen is still linked to a campaign: first remove it from the campaign, or wait until the campaign's deletion is finished.",
+  "admin.error.screenDeleteOtherClientCampaigns":
+    "This screen is still linked to campaigns of a client (client in brackets): {others}. For each one, open its client's space from the client page (link below), then delete the campaign or remove this screen from it.",
   "admin.error.screenDeleteExpress":
     "This screen is still linked to an express broadcast: wait until it's finished and removed from the screen, then try again.",
   "admin.error.screenDeleteJob":

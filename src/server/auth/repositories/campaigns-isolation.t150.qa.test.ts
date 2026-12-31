@@ -275,15 +275,17 @@ describe("T150 QA — l'écran étranger revient chez A : le lien retiré ne res
 });
 
 describe("T150 QA — retrait de l'écran de B quand la campagne de A y a un passage enregistré", () => {
-  it("refus général, sans nommer la campagne de A, rien modifié", async () => {
+  // T197 (règle changée) : le refus, montré seulement à l'équipe Tevee, nomme la campagne de A et son client.
+  it("refus qui nomme la campagne de A avec son client, rien modifié", async () => {
     const { db } = f.handle;
     await db.delete(campaignScreens).where(eq(campaignScreens.campaignId, f.ids.campaignB));
     await db.delete(expressBroadcastScreens).where(eq(expressBroadcastScreens.screenId, f.ids.screenB));
     await db.insert(campaignXiboEvents).values({ campaignId: f.ids.campaignA, xiboEventId: 9_150, displayGroupId: 202 });
     const e = await errorOf(f.data.screens.assignWithXiboJob(f.ctx.admin, f.ids.screenB, null));
     expect(e).toBeInstanceOf(ValidationError);
-    expect((e as Error).message).toBe("Retirez d'abord cet écran des campagnes et diffusions de son client actuel.");
-    expect((e as Error).message).not.toContain("Petit-déj");
+    expect((e as Error).message).toBe(
+      "Cet écran est encore lié à des campagnes d'un autre client que le sien (client entre parenthèses)\u00a0: Petit-déj (Le Comptoir). Pour chacune, ouvrez l'espace de son client depuis sa fiche (lien ci-dessous), puis supprimez la campagne ou retirez-en cet écran.",
+    );
     expect((await db.select().from(screens).where(eq(screens.id, f.ids.screenB)))[0]!.clientId).toBe(f.ids.B);
     expect(await linksOf(f.ids.campaignA)).toEqual([f.ids.screenA, f.ids.screenB].sort());
     expect((await db.select().from(auditLog).where(eq(auditLog.action, "screen.unassign"))).length).toBe(0);
