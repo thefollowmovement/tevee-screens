@@ -61,10 +61,10 @@ const bitmap = (...indexes: string[]): Node => ({
       : [{ "Node Type": "BitmapOr", Plans: indexes.map((i) => ({ "Node Type": "Bitmap Index Scan", "Index Name": i })) }],
 });
 /** T140 : le même parcours, l'index de la diffusion lu AVEC la diffusion (`Index Cond` sur le nœud qui porte l'index). */
-const onBroadcast = (n: Node): Node =>
+const withBroadcastCond = (n: Node): Node =>
   n["Index Name"] === INDEX
     ? { ...n, "Index Cond": ON_BROADCAST }
-    : { ...n, Plans: (n.Plans ?? []).map((p) => onBroadcast(p as Node)) };
+    : { ...n, Plans: (n.Plans ?? []).map((p) => withBroadcastCond(p as Node)) };
 const hashJoin = (cond: string, jobsSide: Node, other: Node = seq("express_broadcasts")): Node => ({
   "Node Type": "Hash Join",
   "Hash Cond": cond,
@@ -148,8 +148,8 @@ describe("QA T137 — plans écrits à la main, aide de T56 telle qu'elle est", 
   });
 
   it.each([
-    ["Index Only Scan par l'index de la diffusion (avec la diffusion)", onBroadcast(jobsBy("Index Only Scan", INDEX))],
-    ["Bitmap Heap Scan par l'index de la diffusion (avec la diffusion)", onBroadcast(bitmap(INDEX))],
+    ["Index Only Scan par l'index de la diffusion (avec la diffusion)", withBroadcastCond(jobsBy("Index Only Scan", INDEX))],
+    ["Bitmap Heap Scan par l'index de la diffusion (avec la diffusion)", withBroadcastCond(bitmap(INDEX))],
     ["BitmapOr : jobs_status_idx OU jobs_express_active_idx", bitmap("jobs_status_idx", "jobs_express_active_idx")],
     ["Index Only Scan par jobs_status_idx", jobsBy("Index Only Scan", "jobs_status_idx")],
   ] as const)("témoin, Hash Cond sur la diffusion, jobs lue par %s : passe", (_nom, scan) => {
@@ -185,7 +185,9 @@ describe("QA T137 — plans écrits à la main, aide de T56 telle qu'elle est", 
   });
 
   it.each([
-    ["Index Cond", { ...byIndex(), "Index Cond": "((client_id = 'a'::text) AND ((payload ->> 'broadcastId'::text) = 'x'::text))" }],
+    // T188 : gardé (aucun autre cas ne passe ce nœud seul sous un Nested Loop qui lit aussi jobs en entier) ;
+    // `byIndex()` porte déjà cet Index Cond (ON_BROADCAST), écrit une seule fois.
+    ["Index Cond", byIndex()],
     [
       "Recheck Cond",
       {
