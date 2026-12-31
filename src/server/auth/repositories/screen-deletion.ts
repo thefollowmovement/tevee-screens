@@ -65,9 +65,10 @@ export async function requestScreenDeletionInTx(tx: Executor, ctx: AccessContext
   // celui d'un autre client, laissé par erreur. Sans passage enregistré sur
   // le groupe de l'écran, il est sans effet : retiré (compté au journal) ;
   // sinon, refus qui nomme ces campagnes et leur client (T197), rien n'est modifié.
+  // `blocking` est toujours vide ici : une campagne a toujours un client
+  // (`campaigns.client_id` non nul), jamais celui d'un écran qui n'en a pas.
   const campaignLinks = await checkCampaignLinks(tx, screen, new Date());
-  if (campaignLinks.foreign.length > 0) throw new ScreenInCampaignsError([], campaignLinks.foreign, "delete");
-  if (campaignLinks.blocking.length > 0) throw new ValidationError({ key: "admin.error.screenDeleteCampaigns" });
+  if (campaignLinks.foreign.length > 0) throw new ScreenInCampaignsError([], campaignLinks.foreign, false);
   const [expressLink] = await tx
     .select({ id: expressBroadcastScreens.broadcastId })
     .from(expressBroadcastScreens)

@@ -122,14 +122,14 @@ describe("refus vu par l'équipe Tevee", () => {
     expect(await remove()).toEqual({
       status: "error",
       message:
-        "Cet écran est encore lié à des campagnes d'un autre client que le sien (client entre parenthèses)\u00a0: Viennoiseries (Boulangerie Martin). Pour chacune, ouvrez l'espace de son client depuis sa fiche (lien ci-dessous), puis supprimez la campagne ou retirez-en cet écran.",
+        "Cet écran est encore lié à des campagnes d'un autre client que le sien (client entre parenthèses)\u00a0: Viennoiseries (Boulangerie Martin). Pour chacune, ouvrez l'espace de son client depuis sa fiche (liens ci-dessous) et supprimez la campagne (elle s'arrête aussi sur les écrans de ce client), ou, si elle est déjà en cours de suppression, attendez. Réessayez quand la suppression est finie (quelques minutes).",
       links: [{ id: ofB, href: fiche(f.ids.B), label: "Fiche du client «\u00a0Boulangerie Martin\u00a0» (campagne «\u00a0Viennoiseries\u00a0»)" }],
     });
     await as("admin", "en");
     expect(await remove()).toEqual({
       status: "error",
       message:
-        "This screen is still linked to campaigns of another client (client in brackets): Viennoiseries (Boulangerie Martin). For each one, open its client's space from the client page (link below), then delete the campaign or remove this screen from it.",
+        "This screen is still linked to campaigns of another client (client in brackets): Viennoiseries (Boulangerie Martin). For each one, open its client's space from the client page (links below) and delete the campaign (it also stops on that client's screens), or, if it's already being deleted, wait. Try again once the deletion is finished (a few minutes).",
       links: [{ id: ofB, href: fiche(f.ids.B), label: "Page of the client “Boulangerie Martin” (campaign “Viennoiseries”)" }],
     });
     expect(await snapshot()).toEqual(before);
@@ -144,7 +144,7 @@ describe("refus vu par l'équipe Tevee", () => {
     expect(result).toEqual({
       status: "error",
       message:
-        "Cet écran fait encore partie de campagnes de son client actuel\u00a0: Soldes. Retirez-le d'abord de ces campagnes (depuis l'espace du client), ou attendez la fin de leur suppression. Il est aussi lié à des campagnes d'un autre client (client entre parenthèses)\u00a0: Brioches (Boulangerie Martin). Pour chacune, ouvrez l'espace de son client depuis sa fiche (lien ci-dessous), puis supprimez la campagne ou retirez-en cet écran.",
+        "Cet écran fait encore partie de campagnes de son client actuel\u00a0: Soldes. Retirez-le d'abord de ces campagnes (depuis l'espace du client), ou attendez la fin de leur suppression. Il est aussi lié à des campagnes d'un autre client (client entre parenthèses)\u00a0: Brioches (Boulangerie Martin). Pour chacune, ouvrez l'espace de son client depuis sa fiche (liens ci-dessous) et supprimez la campagne (elle s'arrête aussi sur les écrans de ce client), ou, si elle est déjà en cours de suppression, attendez. Réessayez quand la suppression est finie (quelques minutes).",
       links: [
         { id: own, href: fiche(f.ids.A), label: "Fiche du client de la campagne «\u00a0Soldes\u00a0»" },
         { id: ofB, href: fiche(f.ids.B), label: "Fiche du client «\u00a0Boulangerie Martin\u00a0» (campagne «\u00a0Brioches\u00a0»)" },
@@ -161,7 +161,7 @@ describe("refus vu par l'équipe Tevee", () => {
     expect(await deleteFree()).toEqual({
       status: "error",
       message:
-        "Cet écran est encore lié à des campagnes d'un client (client entre parenthèses)\u00a0: Brioches (Boulangerie Martin), Soldes (Le Comptoir). Pour chacune, ouvrez l'espace de son client depuis sa fiche (lien ci-dessous), puis supprimez la campagne ou retirez-en cet écran.",
+        "Cet écran est encore lié à des campagnes d'un client (client entre parenthèses)\u00a0: Brioches (Boulangerie Martin), Soldes (Le Comptoir). Pour chacune, ouvrez l'espace de son client depuis sa fiche (liens ci-dessous) et supprimez la campagne (elle s'arrête aussi sur les écrans de ce client), ou, si elle est déjà en cours de suppression, attendez. Réessayez quand la suppression est finie (quelques minutes).",
       links: [
         { id: ofB, href: fiche(f.ids.B), label: "Fiche du client «\u00a0Boulangerie Martin\u00a0» (campagne «\u00a0Brioches\u00a0»)" },
         { id: ofA, href: fiche(f.ids.A), label: "Fiche du client «\u00a0Le Comptoir\u00a0» (campagne «\u00a0Soldes\u00a0»)" },
@@ -171,7 +171,7 @@ describe("refus vu par l'équipe Tevee", () => {
     expect(await deleteFree()).toMatchObject({
       status: "error",
       message:
-        "This screen is still linked to campaigns of a client (client in brackets): Brioches (Boulangerie Martin), Soldes (Le Comptoir). For each one, open its client's space from the client page (link below), then delete the campaign or remove this screen from it.",
+        "This screen is still linked to campaigns of a client (client in brackets): Brioches (Boulangerie Martin), Soldes (Le Comptoir). For each one, open its client's space from the client page (links below) and delete the campaign (it also stops on that client's screens), or, if it's already being deleted, wait. Try again once the deletion is finished (a few minutes).",
       links: [
         { id: ofB, href: fiche(f.ids.B), label: "Page of the client “Boulangerie Martin” (campaign “Brioches”)" },
         { id: ofA, href: fiche(f.ids.A), label: "Page of the client “Le Comptoir” (campaign “Soldes”)" },

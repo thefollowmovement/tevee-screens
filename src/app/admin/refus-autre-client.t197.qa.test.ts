@@ -151,7 +151,7 @@ describe("« Attribuer » (changement de client) retenu par des campagnes d'autr
     expect(result).toEqual({
       status: "error",
       message:
-        "Cet écran fait encore partie de campagnes de son client actuel\u00a0: Menu midi. Retirez-le d'abord de ces campagnes (depuis l'espace du client), ou attendez la fin de leur suppression. Il est aussi lié à des campagnes d'un autre client (client entre parenthèses)\u00a0: Affinage (Fromagerie Dupont), Brioches (Boulangerie Martin). Pour chacune, ouvrez l'espace de son client depuis sa fiche (lien ci-dessous), puis supprimez la campagne ou retirez-en cet écran.",
+        "Cet écran fait encore partie de campagnes de son client actuel\u00a0: Menu midi. Retirez-le d'abord de ces campagnes (depuis l'espace du client), ou attendez la fin de leur suppression. Il est aussi lié à des campagnes d'un autre client (client entre parenthèses)\u00a0: Affinage (Fromagerie Dupont), Brioches (Boulangerie Martin). Pour chacune, ouvrez l'espace de son client depuis sa fiche (liens ci-dessous) et supprimez la campagne (elle s'arrête aussi sur les écrans de ce client), ou, si elle est déjà en cours de suppression, attendez. Réessayez quand la suppression est finie (quelques minutes).",
       links: [
         { id: own, href: fiche(f.ids.A), label: "Fiche du client de la campagne «\u00a0Menu midi\u00a0»" },
         { id: ofC, href: fiche(C), label: "Fiche du client «\u00a0Fromagerie Dupont\u00a0» (campagne «\u00a0Affinage\u00a0»)" },

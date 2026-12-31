@@ -213,7 +213,7 @@ describe("suppression d'un écran sans client", () => {
     await campaign({ clientId: C, name: "Abondance" }, { screen: f.ids.screenFree, events: [FREE_GROUP] });
     const error = await refused(() => deleteFree());
     expect(localizedErrorMessage("en", error)).toBe(
-      "This screen is still linked to campaigns of a client (client in brackets): Abondance (Fromagerie Dupont), Brioches (Boulangerie Martin). For each one, open its client's space from the client page (link below), then delete the campaign or remove this screen from it.",
+      "This screen is still linked to campaigns of a client (client in brackets): Abondance (Fromagerie Dupont), Brioches (Boulangerie Martin). For each one, open its client's space from the client page (links below) and delete the campaign (it also stops on that client's screens), or, if it's already being deleted, wait. Try again once the deletion is finished (a few minutes).",
     );
     expect((await f.handle.db.select().from(screens).where(eq(screens.id, f.ids.screenFree)))[0]!.deletingAt).toBeNull();
   });

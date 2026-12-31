@@ -63,7 +63,7 @@ const KNOWN: Record<string, [why: string, ...places: string[]]> = {
   ],
   "src/server/auth/repositories/campaign-release.ts": [
     "noms de campagnes et de leurs clients (T197) ; actions de l'admin global seulement, attrapé, affiché à l'admin",
-    "super({ key: refusalKey(blocking.length, otherClients.length, kind), params: { names: blocking.map((c) => c.name).join(\", \"), others: otherClients.map((c) => `${c.name} (${c.clientName})`).join(\", \"), }, })",
+    "super({ key: refusalKey(blocking.length, otherClients.length, screenHasClient), params: { names: blocking.map((c) => c.name).join(\", \"), others: otherClients.map((c) => `${c.name} (${c.clientName})`).join(\", \"), }, })",
   ],
   "src/server/auth/repositories/campaigns.ts": [
     "nom d'un média ou d'un écran ; actions seulement, affiché à son propriétaire",

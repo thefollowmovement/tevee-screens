@@ -793,18 +793,16 @@ export const adminFr = {
     "Cet écran fait encore partie de campagnes de son client actuel\u00a0: {names}. Retirez-le d'abord de ces campagnes (depuis l'espace du client), ou attendez la fin de leur suppression.",
   "admin.error.screenInCampaigns.link": "Fiche du client de la campagne «\u00a0{name}\u00a0»",
   "admin.error.screenInOtherClientCampaigns":
-    "Cet écran est encore lié à des campagnes d'un autre client que le sien (client entre parenthèses)\u00a0: {others}. Pour chacune, ouvrez l'espace de son client depuis sa fiche (lien ci-dessous), puis supprimez la campagne ou retirez-en cet écran.",
+    "Cet écran est encore lié à des campagnes d'un autre client que le sien (client entre parenthèses)\u00a0: {others}. Pour chacune, ouvrez l'espace de son client depuis sa fiche (liens ci-dessous) et supprimez la campagne (elle s'arrête aussi sur les écrans de ce client), ou, si elle est déjà en cours de suppression, attendez. Réessayez quand la suppression est finie (quelques minutes).",
   "admin.error.screenInCampaignsAndOtherClients":
-    "Cet écran fait encore partie de campagnes de son client actuel\u00a0: {names}. Retirez-le d'abord de ces campagnes (depuis l'espace du client), ou attendez la fin de leur suppression. Il est aussi lié à des campagnes d'un autre client (client entre parenthèses)\u00a0: {others}. Pour chacune, ouvrez l'espace de son client depuis sa fiche (lien ci-dessous), puis supprimez la campagne ou retirez-en cet écran.",
+    "Cet écran fait encore partie de campagnes de son client actuel\u00a0: {names}. Retirez-le d'abord de ces campagnes (depuis l'espace du client), ou attendez la fin de leur suppression. Il est aussi lié à des campagnes d'un autre client (client entre parenthèses)\u00a0: {others}. Pour chacune, ouvrez l'espace de son client depuis sa fiche (liens ci-dessous) et supprimez la campagne (elle s'arrête aussi sur les écrans de ce client), ou, si elle est déjà en cours de suppression, attendez. Réessayez quand la suppression est finie (quelques minutes).",
   "admin.error.screenInOtherClientCampaigns.link": "Fiche du client «\u00a0{client}\u00a0» (campagne «\u00a0{name}\u00a0»)",
   "admin.error.screenInExpress":
     "Une diffusion express passe encore sur cet écran, ou n'a pas encore pu en être retirée. Si elle est en cours, arrêtez-la (page « Diffusion express » du client). Si elle a été remplacée et attend le démarrage de la nouvelle, retirez-la tout de suite avec « Arrêter maintenant » (même page). Sinon, l'application réessaie toute seule\u00a0: revenez dans quelques minutes. Client désactivé\u00a0: « Relancer l'arrêt » sur sa fiche.",
   "admin.error.noRestaurantYet": "Ce client n'a pas encore de restaurant\u00a0: créez-en un d'abord.",
   "admin.error.screenDeleteAssigned": "Cet écran est attribué à un client\u00a0: retirez-le d'abord du client.",
-  "admin.error.screenDeleteCampaigns":
-    "Cet écran est encore lié à une campagne\u00a0: retirez-le d'abord de la campagne, ou attendez la fin de sa suppression.",
   "admin.error.screenDeleteOtherClientCampaigns":
-    "Cet écran est encore lié à des campagnes d'un client (client entre parenthèses)\u00a0: {others}. Pour chacune, ouvrez l'espace de son client depuis sa fiche (lien ci-dessous), puis supprimez la campagne ou retirez-en cet écran.",
+    "Cet écran est encore lié à des campagnes d'un client (client entre parenthèses)\u00a0: {others}. Pour chacune, ouvrez l'espace de son client depuis sa fiche (liens ci-dessous) et supprimez la campagne (elle s'arrête aussi sur les écrans de ce client), ou, si elle est déjà en cours de suppression, attendez. Réessayez quand la suppression est finie (quelques minutes).",
   "admin.error.screenDeleteExpress":
     "Cet écran est encore lié à une diffusion express\u00a0: attendez qu'elle soit finie et retirée de l'écran, puis réessayez.",
   "admin.error.screenDeleteJob":
