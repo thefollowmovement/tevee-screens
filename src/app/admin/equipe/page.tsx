@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import { DEFAULT_LOCALE, type Locale } from "@/i18n";
-import { adminTranslator, srName, translateAdmin } from "@/i18n/admin";
+import { Fragment, type ReactNode } from "react";
+import { DEFAULT_LOCALE, interpolateParts, type Locale } from "@/i18n";
+import { adminTemplate, adminTranslator, srName, translateAdmin } from "@/i18n/admin";
 import { adminDateTime } from "@/server/admin/format";
 import { requireAdminSpace, getTeamService } from "@/server/auth/next";
 import type { TeamMember } from "@/server/auth/team";
@@ -8,6 +9,7 @@ import { getRequestLocale } from "@/server/i18n/request";
 import { ChangeEmailButton } from "../clients/adresse-email";
 import { DeactivateButton } from "../clients/desactivation";
 import { ResultMessage } from "../clients/resultat";
+import { ParisTime } from "../paris-time";
 import { card, notice, outlineButton } from "../styles";
 import { desactiverMembre, reactiverMembre } from "./actions";
 import { NewTeamMemberForm, ResendTeamInvitation } from "./formulaires";
@@ -91,12 +93,29 @@ export default async function AdminTeamPage({ searchParams }: PageProps<"/admin/
   );
 }
 
-function invitationLine(member: TeamMember, locale: Locale): string {
+/**
+ * Date d'une carte, dite « heure de Paris » comme le reste de l'administration
+ * (T199) : « 18/11/2026 09:12 (heure de Paris) », « (heure d'été, heure de
+ * Paris) » pendant l'heure répétée d'octobre (T45), instant exact dans `<time>`.
+ */
+function MemberDate({ locale, date }: { locale: Locale; date: Date }) {
+  return <ParisTime locale={locale} text={adminDateTime(locale, date)} iso={date.toISOString()} template="admin.parisTimeAfter" parentheses={false} />;
+}
+
+function invitationLine(member: TeamMember, locale: Locale): ReactNode {
   const t = adminTranslator(locale);
   const inv = member.invitation;
   if (!inv) return t(member.hasPassword ? "admin.team.invitationNone" : "admin.team.invitationMissing");
-  const line = `${t(`admin.invitation.state.${inv.state}`)} · ${t("admin.invitation.createdAt", { date: adminDateTime(locale, inv.createdAt) })}`;
-  return inv.state === "echec" && inv.error ? `${line} · ${t("admin.invitation.error", { error: inv.error })}` : line;
+  // « créée le {date} » : la date (avec « heure de Paris ») est un élément, le reste du texte est échappé par React.
+  const created = interpolateParts<ReactNode>(adminTemplate(locale, "admin.invitation.createdAt"), {
+    date: <MemberDate locale={locale} date={inv.createdAt} />,
+  }).map((part, i) => <Fragment key={i}>{part}</Fragment>);
+  return (
+    <>
+      {t(`admin.invitation.state.${inv.state}`)} · {created}
+      {inv.state === "echec" && inv.error ? ` · ${t("admin.invitation.error", { error: inv.error })}` : null}
+    </>
+  );
 }
 
 function MemberCard({ member: m, canSend, locale }: { member: TeamMember; canSend: boolean; locale: Locale }) {
@@ -124,7 +143,7 @@ function MemberCard({ member: m, canSend, locale }: { member: TeamMember; canSen
           <dt className="font-semibold">{t("admin.team.emailLabel")}</dt>
           <dd className="wrap-anywhere">{m.email}</dd>
           <dt className="font-semibold">{t("admin.team.lastSignInLabel")}</dt>
-          <dd>{m.lastSignInAt ? adminDateTime(locale, m.lastSignInAt) : t("admin.team.lastSignInNone")}</dd>
+          <dd>{m.lastSignInAt ? <MemberDate locale={locale} date={m.lastSignInAt} /> : t("admin.team.lastSignInNone")}</dd>
           <dt className="font-semibold">{t("admin.team.invitationLabel")}</dt>
           <dd data-testid="invitation-membre" data-etat={m.invitation?.state ?? "aucune"} className="wrap-anywhere">
             {invitationLine(m, locale)}
@@ -136,7 +155,7 @@ function MemberCard({ member: m, canSend, locale }: { member: TeamMember; canSen
           </p>
         )}
         <div className="flex flex-wrap items-start gap-2">
-          <ChangeEmailButton user={{ id: m.id, name: m.name }} own={m.self} locale={locale} />
+          <ChangeEmailButton user={{ id: m.id, name: m.name }} own={m.self} teamMember locale={locale} />
           {waiting && canSend && <ResendTeamInvitation user={{ id: m.id, name: m.name }} locale={locale} />}
           {m.active && m.canDeactivate && (
             <DeactivateButton
