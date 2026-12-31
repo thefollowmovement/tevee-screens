@@ -76,7 +76,16 @@ import {
 } from "./media-ready";
 import { publishedXiboMedia, takePublished } from "./published-list";
 import { PUBLISH_SENT_KEY, PUBLISH_VIDEO_KEY } from "./queues";
-import { JobLeaseLostError, JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun, type JobWriteDb } from "./runner";
+import {
+  JobLeaseLostError,
+  JobRefusedError,
+  JobRetryableError,
+  recheckIfRequested,
+  type JobHandler,
+  type JobOutcome,
+  type JobRun,
+  type JobWriteDb,
+} from "./runner";
 import { assertScreenStillOwned, guardXiboWrites, ManualInterventionError, raiseAdminAlert } from "./screen-guard";
 import { captureAndStore } from "./screenshot";
 import { cleanUnusedVideoLoops, ensureVideoLoop, findVideoLoop, wantsVideoLoop, type VideoLoopOptions } from "./video-loop";
@@ -954,6 +963,10 @@ export function createPublishHandler(options: VideoLoopOptions = {}): JobHandler
       // T125 : bail perdu → `JobLeaseLostError`, pas de passage avec la marque périmée encore posée.
       await clearStaleBuildMark(run);
       const xibo = guardXiboWrites(deps.xibo, () => assertScreenStillOwned(run, screen.id));
+      // T184 : les attentes de visuel (version longue pas prête, média à ajouter en préparation)
+      // sont revues tout de suite si une nouvelle demande est arrivée pendant le passage (compteur
+      // lu au début). Les autres attentes (hors ligne, téléchargement, changement de file) gardent leur délai.
+      const requests = job.payload[PUBLISH_REQUESTS_KEY];
       const c: Ctx = { run, screen, xibo, playlistId: screen.xiboPlaylistId, options, loopId: null, skipLoop: false, requestedBy: null };
       if (run.queue === "video") return videoPass(c);
 
@@ -964,7 +977,7 @@ export function createPublishHandler(options: VideoLoopOptions = {}): JobHandler
           // T19a : version longue pas prête à temps → nouveau passage avec l'original.
           const notReady = await loopNotReady(c, error);
           if (notReady === null) throw error;
-          if (notReady !== true) return notReady;
+          if (notReady !== true) return recheckIfRequested(notReady, PUBLISH_REQUESTS_KEY, requests);
           c.skipLoop = true;
           return await publishRounds(c, null);
         }
@@ -978,7 +991,7 @@ export function createPublishHandler(options: VideoLoopOptions = {}): JobHandler
             timeout: PUBLISH_MEDIA_PREPARING_TIMEOUT(error.mediaName ?? "?"),
           });
           await run.setSteps(stepsOf({ sent: "waiting" }), "sent");
-          return outcome;
+          return recheckIfRequested(outcome, PUBLISH_REQUESTS_KEY, requests);
         }
         if (error instanceof ManualInterventionError) {
           await raiseAdminAlert(

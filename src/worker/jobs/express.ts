@@ -129,7 +129,15 @@ import {
 import { isJobClientActive } from "./client-active";
 import { MediaConvertingError, readMediaState, waitForMedia } from "./media-ready";
 import { EXPRESS_VIDEO_KEY } from "./queues";
-import { JobLeaseLostError, JobRefusedError, JobRetryableError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
+import {
+  JobLeaseLostError,
+  JobRefusedError,
+  JobRetryableError,
+  recheckIfRequested,
+  type JobHandler,
+  type JobOutcome,
+  type JobRun,
+} from "./runner";
 import { ignoredTeamText, KEPT_OLD_CONTENT, KEPT_OLD_SCREENS } from "./schedule-check";
 import type { VideoLoopOptions } from "./video-loop";
 import {
@@ -668,10 +676,10 @@ function replacedByOf(run: JobRun): string[] {
  * (T135, `expressReplacementChain`), de celles qui les ont reprises (relues
  * via la garde : du client de la tâche seulement) sont encore « en
  * attente », dans leur plafond, avec leur visuel en préparation dans Xibo.
- * Une seule déjà à l'antenne, ou
- * prête à démarrer, suffit à retirer l'ancienne tout de suite (règle T74 :
- * jamais deux diffusions en alternance sur son écran). Renvoie le délai avant
- * la prochaine vérification, ou `null` (retrait sans attendre).
+ * Une seule déjà à l'antenne, ou prête à démarrer, suffit à retirer l'ancienne
+ * tout de suite (règle T74 : jamais deux diffusions en alternance sur son
+ * écran). Renvoie le délai avant la prochaine vérification, ou `null` (retrait
+ * sans attendre).
  */
 async function replacementWait(c: Ctx, now: Date): Promise<number | null> {
   const direct = replacedByOf(c.run).filter((id) => id !== c.broadcast.id);
@@ -961,17 +969,10 @@ export function createSyncExpressHandler(options: VideoLoopOptions = {}): JobHan
 
 export const syncExpressHandler: JobHandler = createSyncExpressHandler();
 
-/**
- * T135 : toute attente de la tâche (nouvelle diffusion, visuel en préparation,
- * changement de file) est revue tout de suite si une demande (arrêt, client
- * désactivé, reprise) est arrivée pendant le passage : compteur lu au début.
- */
-function recheckIfRequested(outcome: JobOutcome, requests: unknown): JobOutcome {
-  if (outcome.status !== "waiting") return outcome;
-  return { ...outcome, recheckNowIfPayloadChanged: { key: EXPRESS_SYNC_REQUESTS_KEY, value: requests } };
-}
-
 async function runSync(run: JobRun, options: VideoLoopOptions): Promise<JobOutcome> {
+  // T135 : toute attente de la tâche (nouvelle diffusion, visuel en préparation,
+  // changement de file) est revue tout de suite si une demande (arrêt, client
+  // désactivé, reprise) est arrivée pendant le passage : compteur lu au début.
   const requests = run.job.payload[EXPRESS_SYNC_REQUESTS_KEY];
   try {
     try {
@@ -980,7 +981,7 @@ async function runSync(run: JobRun, options: VideoLoopOptions): Promise<JobOutco
       if (!(outcome.status === "waiting" && outcome.message === EXPRESS_MESSAGES.waitingReplacement)) {
         await wakeReplacedJobs(run);
       }
-      return recheckIfRequested(outcome, requests);
+      return recheckIfRequested(outcome, EXPRESS_SYNC_REQUESTS_KEY, requests);
     } catch (error) {
       if (!(error instanceof MediaConvertingError)) throw error;
       // T20 : visuel en cours de préparation dans Xibo : la diffusion reste « en préparation ».
@@ -990,7 +991,7 @@ async function runSync(run: JobRun, options: VideoLoopOptions): Promise<JobOutco
         { key: "event", label: "Diffusion programmée sur les écrans", status: "pending" },
         { key: "collect", label: "Écrans prévenus", status: "pending" },
       ], "content");
-      return recheckIfRequested(outcome, requests);
+      return recheckIfRequested(outcome, EXPRESS_SYNC_REQUESTS_KEY, requests);
     }
   } catch (error) {
     if (isFinal(run, error)) {
