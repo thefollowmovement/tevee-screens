@@ -3,13 +3,17 @@
 //   (1) Gérant qui modifie une campagne : écrans déjà liés et nouveaux écrans
 //       verrouillés dans UN seul ordre croissant. Un lancement express prend
 //       ses écrans dans l'ordre croissant (`FOR UPDATE` trié, `createGroups`),
-//       simulé ici par une transaction tenue à la main : il tient l'écran
+//       simulé ici par une transaction tenue à la main (le vrai
+//       `createGroups` ne laisse pas choisir le moment où il prend le second
+//       écran : l'ordre d'attente ne se pilote pas ; la QA l'a essayé avec le
+//       vrai `createGroups`, campaigns-course.t196.qa.test.ts) : il tient l'écran
 //       « petit », la modification (écran « grand » déjà lié, « petit »
 //       ajouté) l'attend, puis il prend le « grand ». Avant T196 la
 //       modification tenait déjà le « grand » : interblocage, PostgreSQL
 //       annulait l'une des deux. Après : les deux passent.
 //   (2) Refus et isolation inchangés (écran de B, écran d'un autre restaurant,
-//       campagne partagée), compte limité et compte sans limite.
+//       campagne partagée), compte limité et compte sans limite. Tour 2 : le
+//       gérant de A ne verrouille jamais l'écran de B (il ne l'attend pas).
 //   (3) Copie d'une campagne pendant le départ d'un écran (reprise T150).
 //   (4) Écrans d'une campagne écrits par l'admin global pendant le départ
 //       d'un écran, et écriture brute d'une diffusion express par l'admin
@@ -239,6 +243,34 @@ describe.skipIf(!POSTGRES_BIN)("T196 — verrous des écrans d'une campagne (vra
       expect(await errorOf(write(franchise, [ids.high, ids.low]))).toBeNull();
       expect(await links()).toEqual([ids.low, ids.high]);
     }, 30_000);
+
+    it.each(writers)("gérant, %s : écran de B tenu par une transaction de B : « introuvable » tout de suite, aucun verrou attendu", async (_label, write) => {
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      let locked!: () => void;
+      const isLocked = new Promise<void>((resolve) => (locked = resolve));
+      const otherTx = direct.db.transaction(async (tx) => {
+        await tx.execute(sql`select id from screens where id = ${ids.screenB} for update`);
+        locked();
+        await held;
+      });
+      await isLocked;
+      try {
+        const waited = new Promise<"attente">((resolve) => setTimeout(() => resolve("attente"), 3_000));
+        const outcome = await Promise.race([errorOf(write(gerant, [ids.high, ids.screenB])), waited]);
+        // Avant le tour 2 : la requête de verrou attendait la transaction de B (« attente »).
+        expect(outcome).toBeInstanceOf(NotFoundError);
+        expect((outcome as Error).message).toBe("Écran introuvable.");
+        const waiting = (await observer.db.execute(
+          sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+        )) as unknown as { n: number }[];
+        expect(Number(waiting[0]?.n ?? 0)).toBe(0);
+      } finally {
+        release();
+        await otherTx;
+      }
+      expect(await links()).toEqual([ids.high]);
+    }, 60_000);
 
     it("gérant : identifiant d'écran mal formé « introuvable » (jamais une erreur de la base)", async () => {
       const error = await errorOf(data.campaigns.setScreens(gerant, ids.campaign, [ids.high, "x".repeat(200)]));
