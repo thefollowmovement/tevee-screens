@@ -15,12 +15,13 @@ import { createDataAccess } from "@/server/auth";
 import { createAuthFixture, type AuthFixture } from "@/server/auth/auth-test-helpers";
 import { auditLog, jobs, screens, sessions } from "@/server/db/schema";
 import { loadScreensOverview } from "@/server/screens/overview";
-import { createXiboClient } from "@/server/xibo";
+import { createXiboClient, type XiboClient } from "@/server/xibo";
 import { XiboHttp, type XiboMethod } from "@/server/xibo/http";
 import { DEFAULT_WORKER_CONFIG } from "@/worker/config";
 import type { WorkerDeps } from "@/worker/deps";
 import { JOB_HANDLERS } from "@/worker/jobs/handlers";
 import { runNextJob } from "@/worker/jobs/runner";
+import { captureAndStore } from "@/worker/jobs/screenshot";
 import { syncScreens } from "@/worker/sync";
 import { type CaptureState } from "./(client)/ecrans/capture-messages";
 import {
@@ -199,6 +200,8 @@ async function insertJob(clientId: string, screenId: string, patch: Partial<type
 /**
  * Erreur écrite par le client Xibo d'aujourd'hui pour cette réponse : vrai
  * code (`XiboHttp`), fausse fonction `fetch` (aucun réseau).
+ * Copie de src/test-utils/xibo-error.ts (règle d'import de src/app : aucun
+ * fichier de test importable ici, voir src/architecture/import-boundaries.ts).
  */
 async function currentXiboError(method: XiboMethod, route: string, answer: { status: number; body: unknown }, retries = 0): Promise<Error> {
   const http = new XiboHttp({
@@ -213,7 +216,7 @@ async function currentXiboError(method: XiboMethod, route: string, answer: { sta
         : Response.json(answer.body, { status: answer.status }),
   });
   return http.request(method, route, { path: { displayId: 1 } }).then(
-    () => new Error(`${method} ${route} : aucune erreur`),
+    () => new Error(`${method} ${route}\u00a0: aucune erreur`),
     (error: unknown) => error as Error,
   );
 }
@@ -226,10 +229,53 @@ const CURRENT_NOT_FOUND = (
   })
 ).message;
 
+/**
+ * Délai de capture dépassé, écrit par le vrai worker (`captureAndStore`) :
+ * faux client Xibo dont l'écran n'envoie jamais son image, horloge qui saute
+ * d'une minute à chaque lecture (aucune attente réelle).
+ */
+async function currentCaptureTimeout(): Promise<string> {
+  let clock = 0;
+  const neverSent = {
+    requestScreenshot: async () => undefined,
+    listDisplays: async () => [{ displayId: 1, screenShotRequested: 1 }],
+  } as unknown as XiboClient;
+  const fakeDeps = {
+    config: DEFAULT_WORKER_CONFIG,
+    now: () => new Date((clock += 60_000)),
+    sleep: async () => undefined,
+  } as unknown as WorkerDeps;
+  return captureAndStore(fakeDeps, neverSent, { id: "ecran-1", clientId: "client-a", xiboDisplayId: 1 }).then(
+    () => "captureAndStore\u00a0: aucune erreur",
+    (error: unknown) => (error as Error).message,
+  );
+}
+
+/**
+ * Le délai de capture suivi d'un détail de Xibo, écrit comme aujourd'hui.
+ * Aucun code n'écrit cette phrase en entier (le worker écrit le délai seul) :
+ * c'est un cas piège (phrase connue + jargon collé derrière). Ses deux
+ * morceaux viennent du vrai code : le délai de `captureAndStore`, puis la
+ * précision « Xibo indique… » coupée dans une erreur écrite par `XiboHttp`.
+ */
+const XIBO_DETAIL_TODAY = (
+  await currentXiboError("PUT", "/display/requestscreenshot/{displayId}", {
+    status: 404,
+    body: { error: { message: "PUT /display/requestscreenshot/1" } },
+  })
+).message.replace(/^.*?(?=Xibo indique)/, "");
+const CURRENT_TIMEOUT_WITH_DETAIL = `${await currentCaptureTimeout()} ${XIBO_DETAIL_TODAY}`;
+
 describe("échec de capture : aucun texte technique ne passe jusqu'à la carte", () => {
   it("le 404 d'aujourd'hui, au texte exact", () => {
     expect(CURRENT_NOT_FOUND).toBe(
       `Élément introuvable dans Xibo (PUT /display/requestscreenshot/{displayId}). Xibo indique\u00a0: « ${CAPTURE_GAVE_UP_OFFLINE} ».`,
+    );
+  });
+
+  it("le délai de capture suivi d'un détail de Xibo, écrit comme aujourd'hui, au texte exact", () => {
+    expect(CURRENT_TIMEOUT_WITH_DETAIL).toBe(
+      "L'écran n'a pas envoyé sa capture à temps\u00a0; nouvel essai prévu. Xibo indique\u00a0: « PUT /display/requestscreenshot/1 ».",
     );
   });
 
@@ -239,8 +285,9 @@ describe("échec de capture : aucun texte technique ne passe jusqu'à la carte",
     null,
     `${CAPTURE_TIMEOUT} Xibo indique : « PUT /display/requestscreenshot/1 »`,
     `Élément introuvable dans Xibo (PUT /display/requestscreenshot/{displayId}). Xibo indique : « ${CAPTURE_GAVE_UP_OFFLINE} »`,
-    // Les deux mêmes, écrits comme aujourd'hui (les deux lignes au-dessus : anciens textes en base, espace ordinaire).
-    `${CAPTURE_TIMEOUT} Xibo indique\u00a0: « PUT /display/requestscreenshot/1 »`,
+    // Les deux mêmes, écrits comme aujourd'hui (les deux lignes au-dessus : anciens textes en base, espace ordinaire),
+    // produits par le vrai code (voir CURRENT_TIMEOUT_WITH_DETAIL et CURRENT_NOT_FOUND).
+    CURRENT_TIMEOUT_WITH_DETAIL,
     CURRENT_NOT_FOUND,
     ` ${CAPTURE_TIMEOUT}`,
     `${CAPTURE_TIMEOUT} `,
