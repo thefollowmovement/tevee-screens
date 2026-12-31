@@ -161,6 +161,18 @@ export type JobHandlers = Partial<Record<JobType, JobHandler>>;
 
 const ACTIVE = ["pending", "waiting", "running"] as const;
 
+/**
+ * T135 / T184 : une issue « en attente » porte la garde `recheckNowIfPayloadChanged`
+ * sur le compteur de demandes `key` ; `requests` : sa valeur lue AU DÉBUT du passage
+ * (`run.job.payload`). Une demande (arrêt, client désactivé, reprise, nouvelle
+ * publication) arrivée pendant le passage fait revoir la tâche tout de suite.
+ * Les autres issues sont rendues telles quelles.
+ */
+export function recheckIfRequested(outcome: JobOutcome, key: string, requests: unknown): JobOutcome {
+  if (outcome.status !== "waiting") return outcome;
+  return { ...outcome, recheckNowIfPayloadChanged: { key, value: requests } };
+}
+
 /** `payload[key]` vaut toujours `value` (valeur nulle ou absente : clé absente). */
 function payloadUnchanged({ key, value }: { key: string; value: unknown }): SQL {
   const expected = value === undefined || value === null ? null : JSON.stringify(value);

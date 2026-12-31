@@ -121,7 +121,7 @@ import { logError, logJsonValue, logValue } from "../log-text";
 import { isJobClientActive } from "./client-active";
 import { MediaConvertingError, waitForMedia } from "./media-ready";
 import { CAMPAIGN_VIDEO_KEY } from "./queues";
-import { JobRefusedError, type JobHandler, type JobOutcome, type JobRun } from "./runner";
+import { JobRefusedError, recheckIfRequested, type JobHandler, type JobOutcome, type JobRun } from "./runner";
 import { contentOfRow, ignoredTeamText, keptForLog, keptForTeam, keptValues, readContent, type ScheduleTiming } from "./schedule-check";
 import type { VideoLoopOptions } from "./video-loop";
 import {
@@ -1463,8 +1463,12 @@ export function createSyncCampaignHandler(options: VideoLoopOptions = {}): JobHa
 export const syncCampaignHandler: JobHandler = createSyncCampaignHandler();
 
 async function runSync(run: JobRun, options: VideoLoopOptions): Promise<JobOutcome> {
+  // T184 (comme T135 pour l'express) : toute attente (visuel en préparation, changement de file
+  // vidéo) est revue tout de suite si une demande (arrêt, client désactivé, modification) est
+  // arrivée pendant le passage : compteur lu au début.
+  const requests = run.job.payload[CAMPAIGN_SYNC_REQUESTS_KEY];
   try {
-    return await sync(run, options);
+    return recheckIfRequested(await sync(run, options), CAMPAIGN_SYNC_REQUESTS_KEY, requests);
   } catch (error) {
     if (error instanceof MediaConvertingError) {
       // T20 : un design est en cours de préparation dans Xibo : la mise à jour attend.
@@ -1477,7 +1481,7 @@ async function runSync(run: JobRun, options: VideoLoopOptions): Promise<JobOutco
         })),
         "content",
       );
-      return outcome;
+      return recheckIfRequested(outcome, CAMPAIGN_SYNC_REQUESTS_KEY, requests);
     }
     if (!(error instanceof XiboError)) throw error;
     // Détail technique dans le journal du worker ; message clair pour le commerçant
