@@ -48,9 +48,9 @@ afterEach(() => {
 
 const SHORT_FR = "Diffusion courte\u00a0: une campagne de moins d'1 heure risque de passer presque inaperçue.";
 const SOON_FR = "Votre campagne commence très bientôt\u00a0: vos écrans risquent de la recevoir avec quelques minutes de retard.";
-/** Fin de SHORT_FR après « Diffusion courte » (commence par l'insécable). */
 /** Message de `exactText` quand le texte n'est trouvé qu'à l'espace près (sorte d'espace, espace en trop, élément voisin). */
 const SPACING_ONLY = /trouvé à l'espace près \(autre sorte d'espace, espace en trop ou élément voisin\)/;
+/** Fin de SHORT_FR après « Diffusion courte » (commence par l'insécable). */
 const SHORT_REST = SHORT_FR.slice("Diffusion courte".length);
 
 type Deepest = (matches: (content: string) => boolean) => HTMLElement[];
