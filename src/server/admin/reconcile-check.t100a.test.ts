@@ -53,22 +53,32 @@ describe("début « Vérification impossible : » retiré quelle que soit l'espa
     );
   });
 
-  it("raison sans ce début (ou avec un début voisin) : citée telle quelle", () => {
-    for (const reason of [
-      "Réconciliation\u00a0: lecture des écrans à vérifier en échec.",
-      `Vérification impossible: ${REASON}`,
-      `vérification impossible : ${REASON}`,
-      `Vérification impossible\t: ${REASON}`,
-    ]) {
+  it("raison sans ce début : citée telle quelle", () => {
+    for (const reason of ["Réconciliation\u00a0: lecture des écrans à vérifier en échec."]) {
       expect(reconcileCheckView(failed(reason), NOW, "fr", { showCampaigns: true }).text, JSON.stringify(reason)).toBe(
         translateAdmin("fr", "admin.check.failed", { reason }),
       );
     }
   });
 
-  it("texte voisin de « Xibo n'a pas répondu » : pas reconnu (raison citée en français, message générique en anglais)", () => {
+  // T186 : un début voisin (autre casse, autres blancs avant « : ») est désormais reconnu et retiré.
+  it("raison avec un début voisin : début retiré (T186)", () => {
+    for (const reason of [
+      `Vérification impossible: ${REASON}`,
+      `vérification impossible : ${REASON}`,
+      `Vérification impossible\t: ${REASON}`,
+    ]) {
+      expect(reconcileCheckView(failed(reason), NOW, "fr", { showCampaigns: true }).text, JSON.stringify(reason)).toBe(
+        translateAdmin("fr", "admin.check.failed", { reason: REASON }),
+      );
+    }
+  });
+
+  it("texte voisin de « Xibo n'a pas répondu » : pas reconnu (début retiré et reste cité en français, T186 ; message générique en anglais)", () => {
     const near = RECONCILE_XIBO_FAILED.replace(/\s:/, ":");
     expect(reconcileCheckView(failed(near), NOW, "en", { showCampaigns: true }).text).toBe(translateAdmin("en", "admin.check.failedGeneric"));
-    expect(reconcileCheckView(failed(near), NOW, "fr", { showCampaigns: true }).text).toBe(translateAdmin("fr", "admin.check.failed", { reason: near }));
+    expect(reconcileCheckView(failed(near), NOW, "fr", { showCampaigns: true }).text).toBe(
+      translateAdmin("fr", "admin.check.failed", { reason: near.replace(/^[^:]*: /, "") }),
+    );
   });
 });
