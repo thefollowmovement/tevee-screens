@@ -2,6 +2,28 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2026-12-31 09:05 — Session automatique
+- Point de départ : plus rien « En cours ». Comme prévu par le manuel, j'ai transformé en tickets les plus anciennes sections « reprises » pas encore traitées : « T142 — reprises » et « T143 — reprises » sont devenues **T190**, « T144 — reprises » est devenue **T191**. Les deux ont été faits en parallèle.
+- Tickets fusionnés : aucun cette fois (voir plus bas : ils sont prêts, il manque seulement la fin d'une vérification).
+- Tickets prêts, pas encore fusionnés (restent « En cours ») :
+  - **T190** (branche `feat/T190-reprises-t142-t143`, 1 tour) : seulement des tests et un commentaire. Une petite aide de test pour les faux programmes PostgreSQL est mise en commun (`src/test-utils/faux-postgres.ts`) ; le refus « une autre restauration est déjà en cours dans ce dossier. » a maintenant un vrai test au texte exact ; un test montre qu'un vrai fichier de code rangé dans un sous-dossier de `src/server/auth` est bien vérifié. Relecteur **approuvé**, QA **validée** (12 cas de plus, 14 défauts glissés exprès, tous vus).
+  - **T191** (branche `feat/T191-masquage-smtp-invitation`, 1 tour) : le masquage du mot de passe SMTP dans les erreurs d'e-mail (journal et page /admin) est préparé une seule fois par erreur au lieu d'environ 7 fois ; le résultat est **strictement le même** qu'avant (la QA a comparé l'ancien et le nouveau code sur des milliers de textes et 50 réglages). L'e-mail d'invitation retire maintenant aussi quelques caractères de contrôle rares (comme le « retour à la ligne » NEL qu'on peut récupérer en copiant depuis Word ou un PDF) du nom de la personne et du commerce. Rien d'autre ne change. Relecteur **approuvé**, QA **validée** (13 défauts glissés exprès, tous vus).
+  - Contrôles faits par moi sur la branche réunie `integ/T190-T191` (avec `develop`) : **1 226 fichiers de tests verts sur 1 227** (23 704 tests, vrai ffmpeg). Le seul rouge, `swagger-conformity`, vient du Xibo simulé : sous la charge (quatre sous-agents en même temps), la capture d'écran simulée était déjà prête quand le test vérifiait qu'elle ne l'était « pas encore ». Rejoué **21 fois seul : 21 verts**, et ni T190 ni T191 ne touchent au client Xibo ni au simulé. Les tests ajoutés par la QA (arrivés après le début de la vérification), l'hygiène du dépôt et l'architecture : verts sur l'arbre final. Lint, types et construction (`npm run build`) : **verts**.
+  - Pourquoi pas fusionnés : le manuel demande, après un rouge isolé, de relancer **toute** la suite avant de fusionner. Cette deuxième vérification ne pouvait pas finir avant la fin de session (environ une heure sur cette machine) ; arrêtée à 11:37, elle avait passé **203 fichiers, tous verts** (dont `swagger-conformity`) ; la liste est notée sur la branche réunie (`docs/verification-integ-T190-T191.md`, commit ddf34b34) pour que la prochaine session ne relance que le reste, puis fusionne.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T190 : le test `readKeepDays` ne garde qu'une forme (`toThrow` avec l'erreur exacte), qui vérifie à la fois le type et le texte ; deux tests « témoins » le prouvent, aucun contrôle en moins.
+  - (Chef) T191 : `searchView` garde la même boucle de lecture (pas `matchAll`) pour que le comportement reste exactement celui d'avant, y compris dans un test existant qui compte les lectures.
+  - (Chef) La construction (`npm run build`) refuse un `node_modules` posé en lien symbolique dans une copie de travail : je l'ai lancée sur une copie exportée de la branche réunie, avec un `node_modules` en liens durs. À retenir pour les prochaines sessions (ajouté au manuel).
+  - (Chef) Remarques non bloquantes : nouvelles sections « T190 — reprises » et « T191 — reprises » du backlog. La plus utile : une sauvegarde pourrait être acceptée avec une copie de base de 0 octet si l'outil PostgreSQL finissait sans erreur sans rien écrire (peu probable, contrôle simple à ajouter).
+  - Toujours en attente de votre décision (pas urgent) : les mêmes que dans l'entrée précédente (client réactivé pendant une publication, vrai `next.config`, `--locale`/`--lc-ctype`, plafond d'essais pour un retrait de diffusion express, T30b, « dernière connexion », liste blanche des scripts, texte « Corrigez le point signalé plus haut »).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. (T190, T191) Rien côté Xibo : aucun appel Xibo n'est touché.
+  2. (T191, quand l'envoi d'e-mails réel est réglé, pas urgent) Inviter un compte dont le nom a été collé depuis Word ou un PDF (avec un retour à la ligne caché) : la salutation de l'e-mail doit tenir sur une seule ligne.
+  3. (T142, toujours ouvert) Sur la base de production : `SHOW server_encoding;` doit répondre `UTF8`.
+- Prochain ticket : finir la vérification complète de `integ/T190-T191` (seulement les fichiers pas encore passés, voir la note sur la branche), puis fusionner T190 et T191. Ensuite, la plus ancienne section « reprises » non traitée : « T145 — reprises ».
+
+
 ## 2026-12-31 06:05 — Session automatique
 - Point de départ : T186 et T187 étaient « En cours » (relus et validés, il manquait la fin de la vérification complète). Je les ai terminés en premier, puis j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : « T140 — reprises » est devenue **T188** et « T141 — reprises » est devenue **T189**, faits en parallèle.
 - Tickets fusionnés :

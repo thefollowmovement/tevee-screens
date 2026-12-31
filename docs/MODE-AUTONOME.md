@@ -67,6 +67,9 @@ Le verrou est la branche distante `verrou/equipe` (jamais fusionnée, jamais sur
 - Défauts glissés par la QA sans en laisser un pendant l'attente du verrou des tests (QA T186) : prendre soi-même le verrou, `flock -w 1500 /tmp/claude-0/tests.lock <script>`, et lancer dans ce script `npx vitest run --maxWorkers=1` directement (pas `vt.sh`, qui attendrait le verrou déjà pris).
 - `echo -600 > /proc/self/oom_score_adj` est refusé sur cette machine (« Permission denied », vu le 2026-12-31) : la vérification n'est pas protégée ainsi, seul `echo 800` (rendre un sous-agent moins prioritaire) marche. Sans sous-agent à côté, la vérification complète a fini quand même (64 minutes, lint, types et construction lancés en même temps).
 
+- **Construction et `node_modules` en lien** (2026-12-31) : `npm run build` (Turbopack) échoue dans une copie dont `node_modules` est un lien symbolique (« Could not find the Next.js package »). Lancer la construction sur une copie exportée (`git archive <commit> | tar -x -C /home/claude/build-…`) avec `cp -al <dépôt>/node_modules <copie>/node_modules` (liens durs, quelques secondes) : verte en 4 minutes.
+- Tests ajoutés par la QA **après** le début d'une vérification complète (fichiers nouveaux seulement, vérifié par `git diff --name-status`) : on peut les réunir dans la branche vérifiée en cours de route (vitest a déjà sa liste) et les lancer à part avec hygiène et architecture ; l'arbre final est alors couvert (2026-12-31).
+
 ## 4. Budget de temps et fin de session
 
 - Ne lance plus de nouveau tour (développeur, relecture ou QA) après **2 h 15** de session ; termine proprement avant **2 h 45** pour ne pas chevaucher la session suivante.
