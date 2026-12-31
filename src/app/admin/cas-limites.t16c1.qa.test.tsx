@@ -312,7 +312,7 @@ function visible(html: string): string {
     ...attrs,
   ]
     .join(" ")
-    .replace(/[  ]/g, " ")
+    .replace(/[\u00a0\u202f]/g, " ")
     .replace(/\s+/g, " ");
   text = decode(text);
   for (const [name, id] of Object.entries(ids)) if (id) text = text.split(id).join(`<${name}>`);

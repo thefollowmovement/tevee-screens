@@ -63,9 +63,11 @@ function sameTextAnySpacing(text: string): HTMLElement[] {
 }
 function exactText(text: string): HTMLElement[] {
   const found = deepestWithText((content) => content === text);
-  expect(sameTextAnySpacing(text), `« ${text} » écrit avec une autre sorte d'espace`).toHaveLength(found.length);
+  expect(sameTextAnySpacing(text), `« ${text} » trouvé à l'espace près (autre sorte d'espace, espace en trop ou élément voisin)`).toHaveLength(found.length);
   return found;
 }
+/** Message de `exactText` quand le texte n'est trouvé qu'à l'espace près (sorte d'espace, espace en trop, élément voisin). */
+const SPACING_ONLY = /trouvé à l'espace près \(autre sorte d'espace, espace en trop ou élément voisin\)/;
 const soon = () => exactText(SOON_FR);
 const short = () => exactText(SHORT_FR);
 const clock = (iso: string) => vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(iso) });
@@ -232,7 +234,7 @@ describe("QA T139 — aide `exactText` (copie de campaign-form.t24) : texte coup
         {rest.replace("\u00a0", "\u202f")}
       </p>,
     );
-    expect(() => soon()).toThrow(/autre sorte d'espace/);
+    expect(() => soon()).toThrow(SPACING_ONLY);
   });
 
   it("texte suivi d'un `<span>` voisin dans le même `<li>`, espace ordinaire avant « : » : une absence vérifiée échoue", () => {
@@ -243,13 +245,13 @@ describe("QA T139 — aide `exactText` (copie de campaign-form.t24) : texte coup
         </li>
       </ul>,
     );
-    expect(() => soon()).toThrow(/autre sorte d'espace/);
+    expect(() => soon()).toThrow(SPACING_ONLY);
   });
 
   it("double espace, espace au début, retour à la ligne à la fin (insécable juste) : une absence vérifiée échoue à chaque fois", () => {
     for (const wrong of [SOON_FR.replace("Votre campagne", "Votre  campagne"), ` ${SOON_FR}`, `${SOON_FR}\n`]) {
       const { unmount } = render(<p>{wrong}</p>);
-      expect(() => soon(), JSON.stringify(wrong)).toThrow(/autre sorte d'espace/);
+      expect(() => soon(), JSON.stringify(wrong)).toThrow(SPACING_ONLY);
       unmount();
     }
   });

@@ -12,6 +12,12 @@
 //      des cas limites : texte coupé sur trois nœuds et plus, imbrication,
 //      espace fine insécable (U+202F) ou ordinaire à la place de l'insécable,
 //      texte présent deux fois, absence vraie, ancêtre au texte plus long ;
+//      `exactText` lève alors « trouvé à l'espace près (autre sorte d'espace,
+//      espace en trop ou élément voisin) » : ce message vaut aussi pour une
+//      double espace, une espace au bout et un texte mêlé à un élément voisin
+//      (`<span>⚠</span>` dans le même élément), cas vérifiés dans
+//      campaign-form.t24, campaign-form.t24.qa et
+//      src/campagnes-exact-text-coupe.t139.qa.test.tsx (texte coupé) ;
 //   3. avec le vrai `exactText` de campaign-form.t24, sur le vrai formulaire :
 //      un avertissement affiché seul, l'autre vérifié absent (cas qu'aucun test
 //      ne couvrait : un avertissement « très bientôt » affiché à tort à côté de
@@ -42,6 +48,8 @@ afterEach(() => {
 
 const SHORT_FR = "Diffusion courte\u00a0: une campagne de moins d'1 heure risque de passer presque inaperçue.";
 const SOON_FR = "Votre campagne commence très bientôt\u00a0: vos écrans risquent de la recevoir avec quelques minutes de retard.";
+/** Message de `exactText` quand le texte n'est trouvé qu'à l'espace près (sorte d'espace, espace en trop, élément voisin). */
+const SPACING_ONLY = /trouvé à l'espace près \(autre sorte d'espace, espace en trop ou élément voisin\)/;
 /** Fin de SHORT_FR après « Diffusion courte » (commence par l'insécable). */
 const SHORT_REST = SHORT_FR.slice("Diffusion courte".length);
 
@@ -232,7 +240,7 @@ describe.each(WITH_EXACT_TEXT)("QA T139 — `exactText` de %s, cas limites", (fi
         {SOON_FR.slice("Votre campagne commence très bientôt".length).replace("\u00a0", "\u202f")}
       </p>,
     );
-    expect(() => exactText(SOON_FR)).toThrow(/autre sorte d'espace/);
+    expect(() => exactText(SOON_FR)).toThrow(SPACING_ONLY);
   });
 
   it("texte présent deux fois, une fois juste et une fois à l'espace ordinaire : lève", () => {
@@ -245,7 +253,7 @@ describe.each(WITH_EXACT_TEXT)("QA T139 — `exactText` de %s, cas limites", (fi
         </p>
       </div>,
     );
-    expect(() => exactText(SHORT_FR)).toThrow(/autre sorte d'espace/);
+    expect(() => exactText(SHORT_FR)).toThrow(SPACING_ONLY);
   });
 
   it("texte présent deux fois, juste les deux fois : deux éléments", () => {

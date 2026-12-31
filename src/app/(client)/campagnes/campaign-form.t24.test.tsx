@@ -77,8 +77,16 @@ const recap = () => screen.getByRole("complementary", { name: "En clair" });
  * espace au début ou à la fin, retour à la ligne, texte coupé en plusieurs nœuds,
  * texte précédé ou suivi d'un élément voisin (`<span>⚠</span> …`) dans le même
  * élément. Dans ce dernier cas, même écrit juste, le texte fait échouer (la
- * recherche exacte ne le trouve pas) : le vérifier autrement. Pas vu : un texte
- * qui diffère autrement que par les espaces, ou pris dans un nœud texte plus long.
+ * recherche exacte ne le trouve pas) : le vérifier autrement. Le message d'échec
+ * (« trouvé à l'espace près (autre sorte d'espace, espace en trop ou élément
+ * voisin) ») couvre tous ces cas.
+ * Limite : un texte juste placé à côté d'une icône dans le même élément
+ * (`<li><span>⚠</span> texte</li>`) fait donc échouer `exactText` ; le vrai
+ * formulaire n'a pas cette structure.
+ * Pas vu : un texte qui diffère autrement que par les espaces, un texte pris dans
+ * un nœud texte plus long, ou un voisin plus un texte coupé par `<b>` avec une
+ * espace ordinaire (`<li><span>⚠</span> Diffusion <b>courte</b> : …</li>` : ni le
+ * nœud texte propre du `<li>` ni son `textContent` ne valent le texte cherché).
  * Trois copies identiques (campaign-form.t24, campaign-form.t24.qa,
  * campaign-form.t101a.qa) : la règle `import-boundaries` interdit aux tests du
  * dossier des routes d'importer `src/test-utils/` ;
@@ -97,9 +105,11 @@ function sameTextAnySpacing(text: string): HTMLElement[] {
 }
 function exactText(text: string): HTMLElement[] {
   const found = deepestWithText((content) => content === text);
-  expect(sameTextAnySpacing(text), `« ${text} » écrit avec une autre sorte d'espace`).toHaveLength(found.length);
+  expect(sameTextAnySpacing(text), `« ${text} » trouvé à l'espace près (autre sorte d'espace, espace en trop ou élément voisin)`).toHaveLength(found.length);
   return found;
 }
+/** Message de `exactText` quand le texte n'est trouvé qu'à l'espace près (sorte d'espace, espace en trop, élément voisin). */
+const SPACING_ONLY = /trouvé à l'espace près \(autre sorte d'espace, espace en trop ou élément voisin\)/;
 const soon = () => exactText(SOON_FR);
 const short = () => exactText(SHORT_FR);
 
@@ -308,7 +318,7 @@ describe("T139 — aide `exactText` : texte coupé en plusieurs nœuds", () => {
         {rest.replace("\u00a0", " ")}
       </p>,
     );
-    expect(() => short()).toThrow(/autre sorte d'espace/);
+    expect(() => short()).toThrow(SPACING_ONLY);
   });
 
   it("texte précédé d'un `<span>` voisin dans le même `<li>`, espace ordinaire avant « : » : une absence vérifiée échoue", () => {
@@ -319,11 +329,11 @@ describe("T139 — aide `exactText` : texte coupé en plusieurs nœuds", () => {
         </li>
       </ul>,
     );
-    expect(() => short()).toThrow(/autre sorte d'espace/);
+    expect(() => short()).toThrow(SPACING_ONLY);
   });
 
   it("texte avec une double espace (insécable juste) : une absence vérifiée échoue", () => {
     render(<p>{SHORT_FR.replace("Diffusion courte", "Diffusion  courte")}</p>);
-    expect(() => short()).toThrow(/autre sorte d'espace/);
+    expect(() => short()).toThrow(SPACING_ONLY);
   });
 });

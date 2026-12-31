@@ -9,6 +9,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fr } from "@/i18n/fr";
 import { ExpressForm, type ExpressFormProps, type ExpressFormScreen } from "./express-form";
 import { EXPRESS_FORM_INVALID, EXPRESS_LAUNCH_REQUESTED, EXPRESS_SCREEN_TWICE, type ExpressFormState } from "./express-state";
 
@@ -29,7 +30,7 @@ const scr = (id: string, name: string, restaurantId: string, extra: Partial<Expr
 const OFFLINE: Partial<ExpressFormScreen> = { state: "offline", stateLabel: "Hors ligne", checkedByDefault: false };
 const NOT_READY: Partial<ExpressFormScreen> = {
   ready: false,
-  notReadyReason: "Pas encore prêt\u00a0: l'équipe Tevee termine sa mise en service.",
+  notReadyReason: fr["express.screenNotReadyNote"],
   checkedByDefault: false,
 };
 

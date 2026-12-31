@@ -214,13 +214,13 @@ async function setLocale(userId: string, locale: "fr" | "en") {
   await f.handle.db.update(users).set({ locale }).where(eq(users.id, userId));
 }
 
+/** Entités écrites par `renderToStaticMarkup` (jamais `&nbsp;` : l'insécable reste un caractère). */
 const decode = (s: string) =>
   s
     .replace(/&#x27;/g, "'")
     .replace(/&quot;/g, '"')
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
-    .replace(/&nbsp;/g, "\u00a0")
     .replace(/&amp;/g, "&");
 async function render(load: () => Promise<ReactElement>): Promise<string> {
   try {
@@ -231,12 +231,11 @@ async function render(load: () => Promise<ReactElement>): Promise<string> {
     throw error;
   }
 }
-/** Texte visible (balises retirées, espaces regroupés, insécables → espaces). */
-const visible = (html: string) =>
-  html
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\u00a0/g, " ")
-    .replace(/\s+/g, " ");
+/**
+ * Texte visible (balises retirées, espaces regroupés, insécables → espaces : `\s`
+ * compte aussi l'insécable et la fine insécable).
+ */
+const visible = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 /**
  * Texte visible au texte exact (T101b) : balises retirées, espaces ordinaires et
  * retours à la ligne regroupés, mais l'insécable et la fine insécable gardées
