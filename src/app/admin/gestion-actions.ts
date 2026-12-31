@@ -141,11 +141,20 @@ function failure(action: string, error: unknown, notFound: NotFoundKey, locale: 
   }
   if (error instanceof ScreenInCampaignsError) {
     // T108a : un lien par campagne nommée, vers la fiche de son client (d'où « Ouvrir l'espace »).
-    const links = error.campaigns.map((c) => ({
-      id: c.id,
-      href: `/admin/clients/${encodeURIComponent(c.clientId)}`,
-      label: translateAdmin(locale, "admin.error.screenInCampaigns.link", { name: c.name }),
-    }));
+    // T197 : puis les campagnes d'un autre client, avec le nom de ce client.
+    const clientPage = (clientId: string) => `/admin/clients/${encodeURIComponent(clientId)}`;
+    const links = [
+      ...error.campaigns.map((c) => ({
+        id: c.id,
+        href: clientPage(c.clientId),
+        label: translateAdmin(locale, "admin.error.screenInCampaigns.link", { name: c.name }),
+      })),
+      ...error.otherClientCampaigns.map((c) => ({
+        id: c.id,
+        href: clientPage(c.clientId),
+        label: translateAdmin(locale, "admin.error.screenInOtherClientCampaigns.link", { name: c.name, client: c.clientName }),
+      })),
+    ];
     return { status: "error", message: localizedErrorMessage(locale, error), links };
   }
   if (error instanceof ValidationError || error instanceof AccessDeniedError) {

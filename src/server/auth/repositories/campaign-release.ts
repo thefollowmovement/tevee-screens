@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { campaignState } from "@/server/campaigns/occurrences";
-import { campaignScreens, campaignXiboEvents, campaigns } from "@/server/db/schema";
+import { campaignScreens, campaignXiboEvents, campaigns, clients } from "@/server/db/schema";
 import type { Executor } from "../context";
 import { ValidationError } from "../errors";
 
@@ -18,7 +18,10 @@ import { ValidationError } from "../errors";
 // campagne, le worker ne l'a donc jamais visé. Son lien est retiré quand
 // l'écran quitte son client ou est supprimé, sans nommer la campagne. Seule
 // exception : un passage de cette campagne encore enregistré sur le groupe de
-// l'écran (quelque chose existe peut-être dans Xibo) : refus général.
+// l'écran (quelque chose existe peut-être dans Xibo) : refus, rien n'est
+// modifié. Depuis T197, ce refus nomme ces campagnes, avec le nom de leur
+// client et un lien vers sa fiche : il n'est montré qu'à l'équipe Tevee
+// (seul l'admin global retire ou supprime un écran, `requireGlobalAdmin`).
 
 /** Campagne de l'ancien client qui empêche encore l'écran de partir. */
 export interface BlockingCampaign {
@@ -27,22 +30,67 @@ export interface BlockingCampaign {
   clientId: string;
 }
 
+/** T197 : campagne d'un AUTRE client que celui de l'écran, avec un passage encore enregistré sur son groupe. */
+export interface OtherClientCampaign extends BlockingCampaign {
+  /** Nom du client de la campagne (refus montré seulement à l'équipe Tevee). */
+  clientName: string;
+}
+
 /**
- * Refus « l'écran fait encore partie de ces campagnes », qui les nomme. Ne
- * cite que des campagnes du client actuel de l'écran (jamais d'un autre).
+ * Textes du refus (dictionnaire de l'équipe Tevee). Écrits ici plutôt que
+ * typés par `AdminKey` : ce fichier n'est pas dans la liste des fichiers qui
+ * ont le droit d'importer `@/i18n/admin`, même pour un type
+ * (`src/i18n/admin/dictionaries.t16c1.test.ts`). Une clé mal écrite ne
+ * compile pas pour autant (le message attend une `AdminKey`).
+ */
+type RefusalKey =
+  | "admin.error.screenInCampaigns"
+  | "admin.error.screenInOtherClientCampaigns"
+  | "admin.error.screenInCampaignsAndOtherClients"
+  | "admin.error.screenDeleteOtherClientCampaigns";
+
+/** Texte du refus selon les campagnes qui retiennent l'écran (T108a, T197). */
+function refusalKey(blocking: number, otherClients: number, screenHasClient: boolean): RefusalKey {
+  if (otherClients === 0) return "admin.error.screenInCampaigns";
+  // Écran sans client (suppression, ou attribution d'un écran libre) : texte neutre, « d'un client ».
+  if (!screenHasClient) return "admin.error.screenDeleteOtherClientCampaigns";
+  return blocking === 0 ? "admin.error.screenInOtherClientCampaigns" : "admin.error.screenInCampaignsAndOtherClients";
+}
+
+/**
+ * Refus « l'écran fait encore partie de ces campagnes », qui les nomme :
+ * campagnes du client actuel de l'écran (`campaigns`, T108a) et, depuis T197,
+ * campagnes d'un autre client avec un passage encore enregistré sur le groupe
+ * de l'écran (`otherClientCampaigns`, avec le nom de leur client). Ce refus
+ * n'est montré qu'à l'équipe Tevee : seul l'admin global retire ou supprime
+ * un écran.
  */
 export class ScreenInCampaignsError extends ValidationError {
   /** Non énumérable, comme le code du message : l'erreur reste égale à un `ValidationError` de même texte. */
   declare readonly campaigns: readonly BlockingCampaign[];
-  constructor(blocking: readonly BlockingCampaign[]) {
-    super({ key: "admin.error.screenInCampaigns", params: { names: blocking.map((c) => c.name).join(", ") } });
+  /** T197 : campagnes d'un autre client qui retiennent l'écran (non énumérable aussi). */
+  declare readonly otherClientCampaigns: readonly OtherClientCampaign[];
+  constructor(
+    blocking: readonly BlockingCampaign[],
+    otherClients: readonly OtherClientCampaign[] = [],
+    /** Faux pour un écran sans client : le refus ne parle pas d'« un autre client que le sien ». */
+    screenHasClient = true,
+  ) {
+    super({
+      key: refusalKey(blocking.length, otherClients.length, screenHasClient),
+      params: {
+        names: blocking.map((c) => c.name).join(", "),
+        others: otherClients.map((c) => `${c.name} (${c.clientName})`).join(", "),
+      },
+    });
     Object.defineProperty(this, "campaigns", { value: blocking, enumerable: false, writable: false });
+    Object.defineProperty(this, "otherClientCampaigns", { value: otherClients, enumerable: false, writable: false });
   }
 }
 
 export interface CampaignLinksCheck {
-  /** Campagne d'un AUTRE client avec un passage encore enregistré sur le groupe de l'écran : bloque, sans rien nommer ni modifier. */
-  foreign: boolean;
+  /** Campagnes d'un AUTRE client avec un passage encore enregistré sur le groupe de l'écran : bloquent, sans rien modifier ; nommées avec leur client (T197), triées par nom. */
+  foreign: OtherClientCampaign[];
   /** T150 : campagnes d'un autre client liées par erreur, sans passage enregistré ici : leur lien sera retiré (jamais nommées). */
   foreignRemovable: string[];
   /** Campagnes du client actuel qui bloquent, triées par nom. */
@@ -68,17 +116,18 @@ export async function checkCampaignLinks(
   now: Date,
 ): Promise<CampaignLinksCheck> {
   const rows = await tx
-    .select({ campaign: campaigns })
+    .select({ campaign: campaigns, clientName: clients.name })
     .from(campaignScreens)
     .innerJoin(campaigns, eq(campaigns.id, campaignScreens.campaignId))
+    .innerJoin(clients, eq(clients.id, campaigns.clientId))
     .where(eq(campaignScreens.screenId, screen.id))
     .orderBy(asc(campaigns.name), asc(campaigns.id));
-  const result: CampaignLinksCheck = { foreign: false, foreignRemovable: [], blocking: [], removable: [] };
-  for (const { campaign } of rows) {
+  const result: CampaignLinksCheck = { foreign: [], foreignRemovable: [], blocking: [], removable: [] };
+  for (const { campaign, clientName } of rows) {
     if (campaign.clientId !== screen.clientId) {
       // Écran sans groupe : aucun passage ne peut y être enregistré.
       const recorded = screen.xiboDisplayGroupId !== null && (await hasRecordedEventOnScreen(tx, campaign.id, screen.xiboDisplayGroupId));
-      if (recorded) result.foreign = true;
+      if (recorded) result.foreign.push({ id: campaign.id, name: campaign.name, clientId: campaign.clientId, clientName });
       else result.foreignRemovable.push(campaign.id);
       continue;
     }

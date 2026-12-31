@@ -218,8 +218,10 @@ export async function assignInTx(
 
   // T108a : seules les campagnes non terminées (ou en suppression avec un passage encore enregistré ici) bloquent.
   const campaignLinks = await checkCampaignLinks(tx, existing, new Date());
-  if (campaignLinks.foreign) throw new ValidationError({ key: "admin.error.screenInUse" });
-  if (campaignLinks.blocking.length > 0) throw new ScreenInCampaignsError(campaignLinks.blocking);
+  // T197 : campagnes d'un autre client encore enregistrées sur le groupe de l'écran : nommées aussi, avec leur client.
+  if (campaignLinks.foreign.length > 0 || campaignLinks.blocking.length > 0) {
+    throw new ScreenInCampaignsError(campaignLinks.blocking, campaignLinks.foreign, existing.clientId !== null);
+  }
   // T53 : une diffusion express ne bloque que tant qu'elle est « vivante ».
   if (await hasLiveExpress(tx, id)) throw new ValidationError({ key: "admin.error.screenInExpress" });
   const removedCampaigns = await removeCampaignLinks(tx, id, campaignLinks.removable);

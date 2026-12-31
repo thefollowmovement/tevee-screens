@@ -28,6 +28,7 @@ import { makeExpressReady } from "@/test-utils/express-ready";
 import type { AccessContext } from "../context";
 import { ValidationError } from "../errors";
 import { createFixture, type Fixture } from "../test-fixtures";
+import { ScreenInCampaignsError } from "./campaign-release";
 
 let f: Fixture;
 let gerant: AccessContext;
@@ -175,7 +176,8 @@ describe("T150 : l'admin retire, donne ou supprime l'écran lié par erreur à l
     expect(details).toMatchObject({ name: "Nouvel écran", removedForeignCampaigns: 1 });
   });
 
-  it("suppression refusée comme avant si la campagne liée a encore un passage enregistré sur le groupe de l'écran", async () => {
+  // T197 : le refus (montré seulement à l'équipe Tevee) nomme désormais la campagne et son client.
+  it("suppression refusée si la campagne liée a encore un passage enregistré sur le groupe de l'écran, en la nommant avec son client", async () => {
     const { db } = f.handle;
     await db.update(screens).set({ xiboDisplayGroupId: 203 }).where(eq(screens.id, f.ids.screenFree));
     await db.insert(campaignScreens).values({ campaignId: f.ids.campaignA, screenId: f.ids.screenFree });
@@ -184,8 +186,10 @@ describe("T150 : l'admin retire, donne ou supprime l'écran lié par erreur à l
       () => null,
       (e: unknown) => e,
     );
-    expect(error).toBeInstanceOf(ValidationError);
-    expect((error as Error).message).not.toContain("Petit-déj");
+    expect(error).toBeInstanceOf(ScreenInCampaignsError);
+    const [campaignA] = await db.select().from(campaigns).where(eq(campaigns.id, f.ids.campaignA));
+    expect((error as Error).message).toContain(`${campaignA!.name} (Le Comptoir)`);
+    expect((error as ScreenInCampaignsError).otherClientCampaigns.map((c) => c.id)).toEqual([f.ids.campaignA]);
     expect(await linksOfCampaignA()).toEqual([f.ids.screenA, f.ids.screenB, f.ids.screenFree].sort());
     expect((await db.select().from(screens).where(eq(screens.id, f.ids.screenFree)))[0]!.deletingAt).toBeNull();
   });

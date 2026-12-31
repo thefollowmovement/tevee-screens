@@ -13,7 +13,7 @@ import { expressBroadcastScreens, jobs, screens } from "@/server/db/schema";
 import { writeAudit } from "../audit";
 import { assertIdentifier, requireGlobalAdmin, resolveScope, type AccessContext, type Executor } from "../context";
 import { NotFoundError, ValidationError } from "../errors";
-import { checkCampaignLinks, removeCampaignLinks } from "./campaign-release";
+import { checkCampaignLinks, removeCampaignLinks, ScreenInCampaignsError } from "./campaign-release";
 import { insertJob, type Job } from "./jobs";
 import { screenScopeCondition } from "./screen-scope";
 
@@ -64,11 +64,11 @@ export async function requestScreenDeletionInTx(tx: Executor, ctx: AccessContext
   // T150 : l'écran n'a pas de client, tout lien vers une campagne est donc
   // celui d'un autre client, laissé par erreur. Sans passage enregistré sur
   // le groupe de l'écran, il est sans effet : retiré (compté au journal) ;
-  // sinon, refus comme avant.
+  // sinon, refus qui nomme ces campagnes et leur client (T197), rien n'est modifié.
+  // `blocking` est toujours vide ici : une campagne a toujours un client
+  // (`campaigns.client_id` non nul), jamais celui d'un écran qui n'en a pas.
   const campaignLinks = await checkCampaignLinks(tx, screen, new Date());
-  if (campaignLinks.foreign || campaignLinks.blocking.length > 0) {
-    throw new ValidationError({ key: "admin.error.screenDeleteCampaigns" });
-  }
+  if (campaignLinks.foreign.length > 0) throw new ScreenInCampaignsError([], campaignLinks.foreign, false);
   const [expressLink] = await tx
     .select({ id: expressBroadcastScreens.broadcastId })
     .from(expressBroadcastScreens)
