@@ -299,7 +299,7 @@ describe("isolation : aucun compte client ni admin dans un espace n'atteint ce r
 });
 
 describe("la consigne du refus mène au bout", () => {
-  it("après « retirez-en cet écran » dans l'espace de B (lien supprimé), le retrait passe ; après « supprimez la campagne », aussi", async () => {
+  it("lien de B disparu (campagne de B modifiée dans son espace) : ne reste que C ; campagne de C supprimée : le retrait passe", async () => {
     const ofB = await campaign({ clientId: f.ids.B, name: "Brioches" }, { screen: f.ids.screenA, events: [201] });
     const ofC = await campaign({ clientId: C, name: "Raclette" }, { screen: f.ids.screenA, events: [201] });
     await refused(() => assign(f.ids.screenA, null));
