@@ -402,9 +402,12 @@ describe("QA T102d3 — médiathèque et tâche d'envoi contre le Xibo simulé",
     const [alert, ...others] = await b.handle.db.select().from(alerts);
     expect(others).toEqual([]);
     expect(alert!.clientId).toBe(b.ids.A);
-    expect(alert!.message).toBe(`[tâche ${j.id}] Tâche « ${jobTypeLabel("upload_media")} » en échec${NBSP}: ${expectedError}`);
+    // T193 : 500 sur un POST = résultat incertain → l'alerte de l'équipe le dit à la fin (pas le texte de la tâche).
+    const uncertainSuffix = ` (résultat incertain${NBSP}: vérifier dans Xibo)`;
+    expect(alert!.message).toBe(`[tâche ${j.id}] Tâche « ${jobTypeLabel("upload_media")} » en échec${NBSP}: ${expectedError}${uncertainSuffix}`);
     expect(await notifier().run(b.deps)).toEqual({ sent: 1 });
     expect(sent[0]!.text).toContain(`Xibo indique${NBSP}: « Disk full : quota »`);
+    expect(sent[0]!.text).toContain(uncertainSuffix);
     for (const error of spaceVariants(expectedError.replace("« Disk full : quota »", "« Disk full quota »")).all) {
       await b.handle.db.update(jobs).set({ error }).where(eq(jobs.id, j.id));
       const { state } = await mediaStateById(b.ctx.a, m.id, { data });
