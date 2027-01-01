@@ -957,12 +957,14 @@ const SHELL_SPECIAL_CHAR = /['"\\$`*?[\]{}]|[^\x20-\x7e]/u;
  * `NODE_OPTIONS=--import=…`, `"nodeOptions": { "import": … }` ou
  * `node-options=…` (T158) ; `--globalconfig` (npm) aussi (T206). npm lit
  * aussi ces deux options écrites avec un seul tiret (`-userconfig=…`, T206,
- * tour 2) ; les abréviations (`--usercon=…`) restent une limite connue.
+ * tour 2) ou avec trois tirets ou plus (`---userconfig=…` : npm 10 retire tous
+ * les tirets du début, T206, tour 3) ; les abréviations (`--usercon=…`)
+ * restent une limite connue.
  * `-r` est traité à part (voir `hasForbiddenShortR`).
  * Groupe 1 ou 2 : le nom trouvé, repris dans le message.
  */
 const LOADER_HOOK =
-  /(NODE_OPTIONS)|(?:^|[\s"'=<>|&;()])(--require|--import|--loader|--experimental-loader|--test-reporter|--env-file-if-exists|--env-file|--experimental-config-file|--experimental-default-config-file|-{1,2}userconfig|-{1,2}globalconfig)(?:[\s"'=<>|&;()]|$)/;
+  /(NODE_OPTIONS)|(?:^|[\s"'=<>|&;()])(--require|--import|--loader|--experimental-loader|--test-reporter|--env-file-if-exists|--env-file|--experimental-config-file|--experimental-default-config-file|-+userconfig|-+globalconfig)(?:[\s"'=<>|&;()]|$)/;
 
 /**
  * Variables d'environnement de npm qui choisissent un fichier de réglages
@@ -1037,8 +1039,15 @@ const ENV_WORD = /^(?:.*\/)?env$/;
  */
 const ENV_OPTIONS_END = /[;()]|(?<![<>])[&|](?!>)/;
 
-/** Redirection seule, dont la cible est le mot suivant (`>`, `2>`, `>>`, `<`, `>&`, `&>`, `>|`…). */
-const REDIRECT_ALONE = /^\d*(?:[<>]{1,2}|<>|[<>]&|&>{1,2}|>\|)$/;
+/**
+ * Mots et redirections d'une commande, coupés comme sh les coupe (T206,
+ * tour 3) : une redirection (`<`, `>`, `>>`, `<<`, `<<-`, `<<<`, `<>`, `<&`,
+ * `>&`, `>|`, `&>`, `&>>`, avec son numéro collé `2>` ou `{nom}>` de bash)
+ * termine le mot qui la précède même sans blanc (`-Senv>/dev/null` : mot
+ * `-Senv`, redirection `>`, cible `/dev/null`). Groupe 1 : une redirection ;
+ * sinon un mot (blancs et guillemets sont des bordures).
+ */
+const SHELL_TOKEN = /((?:\d+|\{[A-Za-z_]\w*\})?(?:<<<|<<-|<<|<>|<&|>&|>>|>\||&>>|&>|[<>]))|[^\s"'<>&|]+/g;
 
 /** Raison du refus d'un changement de dossier (`cd`, `pushd`, `env -C`) à côté du mot exact. */
 const OTHER_DIR_WHY = "interdit avec --env-file-if-exists=.env.local (le fichier lu serait celui d'un autre dossier)";
@@ -1093,21 +1102,20 @@ function findLoaderHook(command: string): LoaderHook | null {
  * sautés ; celui de `-S` / `--split-string` est relu comme des options (env le
  * découpe et le lit ainsi). Un mot `env` (ou `…/env`) rencontré comme commande
  * relance la lecture des options (`env -Senv -C docs` : le second env change de
- * dossier, tour 2). Les redirections (`>log`, `2> log`) sont sautées. Rend
+ * dossier, tour 2). Un argument de `-S` qui commence par `#` est un
+ * commentaire pour env (jusqu'à la fin de cet argument) : il ne donne aucun
+ * mot et la lecture continue sur les mots suivants (`env -S#x -C docs` change
+ * de dossier, tour 3). Les redirections (`>log`, `2> log`, `-Senv>log`) et
+ * leur cible sont retirées avant la lecture (voir `commandWords`). Rend
  * `env <option>` ou null.
  * `tar -C`, `git -C`, `make -C` ne sont pas concernés (pas de mot `env`).
  */
 function envChangesDir(text: string): string | null {
   for (const m of text.matchAll(ENV_COMMAND)) {
     const rest = text.slice(m.index + m[0].length).split(ENV_OPTIONS_END)[0]!;
-    const words = rest.split(/[\s"']+/).filter(Boolean);
+    const words = commandWords(rest);
     while (words.length > 0) {
       const word = words.shift()!;
-      if (REDIRECT_ALONE.test(word)) {
-        words.shift();
-        continue;
-      }
-      if (/^\d*(?:[<>]|&>)/.test(word)) continue; // redirection collée à sa cible
       if (ENV_WORD.test(word)) continue; // un second env lit ses propres options
       if (word === "--" || !word.startsWith("-") || word === "-") break;
       if (word.startsWith("--")) {
@@ -1119,7 +1127,7 @@ function envChangesDir(text: string): string | null {
         if ((isPrefixOf("--unset") || isPrefixOf("--argv0")) && value === undefined) words.shift();
         if (isPrefixOf("--split-string")) {
           const arg = value ?? words.shift();
-          if (arg) words.unshift(arg);
+          if (arg && !arg.startsWith("#")) words.unshift(arg);
         }
         continue;
       }
@@ -1128,13 +1136,30 @@ function envChangesDir(text: string): string | null {
         if (c === "C") return `env ${word}`;
         if (c === "u" || c === "a" || c === "S") {
           const arg = word.slice(i + 1) || words.shift();
-          if (c === "S" && arg) words.unshift(arg);
+          if (c === "S" && arg && !arg.startsWith("#")) words.unshift(arg);
           break;
         }
       }
     }
   }
   return null;
+}
+
+/**
+ * Mots reçus par la commande (ses arguments), dans l'ordre : le texte est coupé
+ * comme sh le coupe (SHELL_TOKEN), puis chaque redirection et sa cible (le mot
+ * qui la suit) sont retirées (`env -u>/dev/null FOO -C docs` : env reçoit
+ * `-u FOO -C docs`).
+ */
+function commandWords(text: string): string[] {
+  const words: string[] = [];
+  let target = false;
+  for (const m of text.matchAll(SHELL_TOKEN)) {
+    if (m[1] !== undefined) target = true;
+    else if (target) target = false;
+    else words.push(m[0]);
+  }
+  return words;
 }
 
 /**

@@ -18,6 +18,10 @@
 //      vérifiées avec npm 10) : refusées depuis le tour 2 (`it`, attentes
 //      inchangées). Les abréviations (`--usercon=`) restent une limite
 //      (décision de Mehdi, point 4 de T110).
+//   5. Tour 3 : argument de `-S` qui commence par `#` (commentaire pour env,
+//      la lecture continue sur les mots suivants), redirection collée à un mot
+//      d'env (`-Senv>log`, coupé par sh avant `>`), npm avec trois tirets ou
+//      plus (`---userconfig`, npm 10 retire tous les tirets du début).
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { builtinModules } from "node:module";
@@ -329,5 +333,108 @@ describe("T206 — lien symbolique vers un fichier .env* : signalé, que la cibl
       fs.symlinkSync("../.env.local", path.join(root, "docs", "e"));
     });
     expect(envLinks(known, "docs/e"), show(known)).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. Tour 3 : `#` en début d'argument de -S (commentaire pour env),
+//    redirection collée à un mot d'env, npm avec trois tirets ou plus.
+// ---------------------------------------------------------------------------
+
+const ROUND3_REFUSED: [string, string][] = [
+  // `#` au début de l'argument de -S : env n'en tire aucun mot et lit la suite.
+  [`env -S#x -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  [`env -S#c -Cdocs node ${WORD} ../scripts/x.mjs`, "env -Cdocs"],
+  [`env -iS# --chdir=docs node ${WORD} ../scripts/x.mjs`, "env --chdir=docs"],
+  [`env --split-str=#x -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  [`env -S-S# -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  [`env -Senv -S# -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  // Redirection collée : sh coupe le mot avant `<` / `>`.
+  [`env -Senv>docs/log.txt -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  [`env -Senv>>docs/log.txt -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  [`env -Senv<>docs/log.txt -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  [`env -Senv>|docs/log.txt -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  [`env -Senv>&2 -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  [`env --split-string=env<README.md --chdir=docs node ${WORD} ../scripts/x.mjs`, "env --chdir=docs"],
+  // Redirection entre -u et son argument : env reçoit `-u FOO -C docs`.
+  [`env -u>docs/log.txt FOO -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  [`env -u 2>docs/log.txt FOO -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+];
+
+describe("T206 tour 3 — -S#…, redirection collée à un mot d'env : refusés", () => {
+  const result = batch(ROUND3_REFUSED.map(([c]) => c));
+  it.each(ROUND3_REFUSED)("« %s » → refusé (trouvé : %s)", (commande, mot) => {
+    const v = hooks(result().get(commande) ?? []);
+    expect(v, show(v)).toHaveLength(1);
+    expect(v[0]!.rule, v[0]!.rule).toContain(OTHER_DIR);
+    expect(v[0]!.rule.endsWith(` — trouvé : ${mot}`), v[0]!.rule).toBe(true);
+  });
+});
+
+const NPM_DASHES: [string, string][] = [
+  ["npm ---userconfig=docs/notes.txt run a", "---userconfig"],
+  ["npm -----globalconfig docs/notes.txt run a", "-----globalconfig"],
+  ["npm run a ---globalconfig=docs/notes.txt", "---globalconfig"],
+  ["true&&npm ---globalconfig<docs/notes.txt run a", "---globalconfig"],
+  // `_` lu comme `-` : `-_-userconfig` est lu `---userconfig`.
+  ["npm -_-userconfig=docs/notes.txt run a", "---userconfig"],
+];
+
+describe("T206 tour 3 — npm avec trois tirets ou plus : refusé", () => {
+  const result = batch(NPM_DASHES.map(([c]) => c));
+  it.each(NPM_DASHES)("« %s » → refusé (trouvé : %s)", (commande, mot) => {
+    const v = hooks(result().get(commande) ?? []);
+    expect(v, show(v)).toHaveLength(1);
+    expect(v[0]!.rule.endsWith(` — trouvé : ${mot}`), v[0]!.rule).toBe(true);
+  });
+});
+
+const ROUND3_ACCEPTED: string[] = [
+  `tar -C x -xf a.tar && node ${WORD} scripts/x.mjs`,
+  `git -C . status && node ${WORD} scripts/x.mjs`,
+  `make -C docs && node ${WORD} scripts/x.mjs`,
+  `echo a#b && node ${WORD} scripts/x.mjs`,
+  `echo a>docs/log.txt && node ${WORD} scripts/x.mjs`,
+  // `#` au milieu du mot : pas un commentaire, la commande lancée est `env#x`.
+  `env -Senv#x -C docs node ${WORD} ../scripts/x.mjs`,
+  // sh coupe `-Senv2>…` en `-Senv2` : la commande lancée est `env2`, pas env.
+  `env -Senv2>docs/log.txt -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -S# node ${WORD} scripts/x.mjs`,
+  "npm --userconfigx run a",
+  "npm ---global-style run a",
+  "npm run userconfig",
+];
+
+describe("T206 tour 3 — faux refus évités", () => {
+  const result = batch(ROUND3_ACCEPTED);
+  it.each(ROUND3_ACCEPTED)("« %s » → accepté", (commande) => {
+    const v = result().get(commande) ?? [];
+    expect(v, show(v)).toEqual([]);
+  });
+});
+
+const hasGnuEnv = (spawnSync("env", ["--version"], { encoding: "utf8" }).stdout ?? "").includes("GNU coreutils");
+
+describe.skipIf(!hasGnuEnv)("T206 tour 3 — preuves (GNU env, sh -c) : dossier où la commande tourne", () => {
+  const pwdIn = (commande: string) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "t206-env-"));
+    tempDirs.push(dir);
+    fs.mkdirSync(path.join(dir, "docs"));
+    fs.writeFileSync(path.join(dir, "x.txt"), "x\n");
+    const r = spawnSync("sh", ["-c", commande], { cwd: dir, encoding: "utf8" });
+    return { inDocs: r.stdout.trim() === fs.realpathSync(path.join(dir, "docs")), out: `${r.stdout}${r.stderr}` };
+  };
+
+  it.each(["env -S#x -C docs pwd", "env -iS# --chdir=docs pwd", "env -Senv<x.txt -C docs pwd", "env -u<x.txt FOO -C docs pwd"])(
+    "« %s » tourne dans docs/",
+    (commande) => {
+      const r = pwdIn(commande);
+      expect(r.inDocs, r.out).toBe(true);
+    },
+  );
+
+  it.each(["env -Senv#x -C docs pwd", "env -Senv2<x.txt -C docs pwd"])("témoin : « %s » ne tourne pas dans docs/", (commande) => {
+    const r = pwdIn(commande);
+    expect(r.inDocs, r.out).toBe(false);
   });
 });
