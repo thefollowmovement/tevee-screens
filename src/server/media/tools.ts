@@ -7,6 +7,7 @@
 // l'appelant se rabat sur le fichier d'origine (sans vignette).
 import { spawn } from "node:child_process";
 import { open } from "node:fs/promises";
+import { removeLoneSurrogates } from "@/server/text";
 import type { MediaFormat, MediaKind } from "./formats";
 import { readMediaToolPaths } from "./tool-paths";
 
@@ -375,11 +376,13 @@ export function recompressArgs(input: string, output: string, probe: Pick<MediaP
  * Une sortie d'erreur non vide (niveau « error ») signale un fichier abîmé,
  * même si ffmpeg a fini. Sortie coupée (`truncated`) : toujours un refus,
  * même si la fin gardée est vide (T163) ; son début, perdu, pouvait contenir
- * une vraie erreur.
+ * une vraie erreur. La coupe peut tomber au milieu d'un emoji : la moitié
+ * restée en tête est retirée des détails (T213) ; sortie non coupée : telle
+ * quelle.
  */
 function assertNoDecodeError(command: string, stderr: string, truncated: boolean): void {
   if (stderr !== "" || truncated) {
-    const details = truncated ? `[sortie d'erreur coupée] ${stderr}`.trim() : stderr;
+    const details = truncated ? `[sortie d'erreur coupée] ${removeLoneSurrogates(stderr)}`.trim() : stderr;
     throw new MediaToolError(`${command} a signalé des erreurs de lecture.`, details);
   }
 }
