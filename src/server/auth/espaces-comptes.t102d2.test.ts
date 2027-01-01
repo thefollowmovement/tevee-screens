@@ -21,8 +21,8 @@ import { NBSP } from "@/test-utils/espaces";
 import { literalParts } from "@/test-utils/literal-parts";
 import { checkAdminDatabase, upsertAdmin } from "./bootstrap";
 import { authConfigWarnings, resolveBaseURL, resolveSecret } from "./config";
+import { hidingDbError } from "./db-error";
 import { assertStrongPassword } from "./passwords";
-import { hidingHash } from "./password-storage";
 import { databaseCompatibilityRepository } from "./repositories/database-compatibility";
 import { logBetterAuth, safeFailure } from "./safe-log";
 import { exitOnInvalidConfig, exitOnOutdatedDatabase } from "./startup";
@@ -161,7 +161,7 @@ describe("messages au texte exact", () => {
   });
 
   it("enregistrement du mot de passe en panne : texte exact, code gardé", async () => {
-    const error = await hidingHash(() => Promise.reject(Object.assign(new Error("valeurs de la requête"), { code: "57P01" }))).catch((e: unknown) => e);
+    const error = await hidingDbError(() => Promise.reject(Object.assign(new Error("valeurs de la requête"), { code: "57P01" }))).catch((e: unknown) => e);
     expect(error).toMatchObject({ message: `Enregistrement du mot de passe impossible${NBSP}: erreur de la base de données.`, code: "57P01" });
   });
 
