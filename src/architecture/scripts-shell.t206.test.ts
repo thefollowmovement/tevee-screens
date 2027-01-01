@@ -23,7 +23,9 @@
 //      d'env (`-Senv>log`, coupé par sh avant `>`), npm avec trois tirets ou
 //      plus (`---userconfig`, npm 10 retire tous les tirets du début).
 //   6. T208 : devant une redirection, un seul chiffre est un numéro de flux
-//      (dash) : `env -u 12>x -C docs` (env reçoit `12`) est refusé.
+//      (dash) : `env -u 12>x -C docs` (env reçoit `12`) est refusé. `&>` et
+//      `&>>` ne prennent pas de numéro de flux (bash) : `env -u 1&>x -C docs`
+//      (env reçoit `1`) est refusé.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { builtinModules } from "node:module";
@@ -517,5 +519,40 @@ describe.skipIf(!hasGnuEnv || !shKeepsMultiDigitWord)("T208 — preuves (GNU env
   it.each(["env -u 1>x -C docs", "env -u 2>x -C docs"])("témoin : « %s » ne tourne pas dans docs/", (commande) => {
     const r = runsInDocs(commande);
     expect(r.inDocs, r.out).toBe(false);
+  });
+});
+
+// T208, tour 2 — `&>` et `&>>` ne prennent pas de numéro de flux. Sous bash (le
+// sh de macOS, Fedora, Arch), `1&>x` donne le mot `1` puis la redirection
+// `&>x` : `env -u 1&>x -C docs` retire la variable `1` et change de dossier.
+const T208_AMP_REFUSED: string[] = [
+  `env -u 1&>x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 2&>>x -C docs node ${WORD} ../scripts/x.mjs`,
+];
+
+describe("T208 — chiffre collé devant &> ou &>> : c'est un mot (bash), refusé", () => {
+  const result = batch([...T208_AMP_REFUSED, `node ${WORD} scripts/x.mjs >log 2>&1`]);
+  it.each(T208_AMP_REFUSED)("« %s » → refusé (autre dossier)", (commande) => {
+    const v = hooks(result().get(commande) ?? []);
+    expect(v, show(v)).toHaveLength(1);
+    expect(v[0]!.rule).toContain(OTHER_DIR);
+  });
+
+  it("témoin : « node … >log 2>&1 » → accepté", () => {
+    const v = result().get(`node ${WORD} scripts/x.mjs >log 2>&1`) ?? [];
+    expect(v, show(v)).toEqual([]);
+  });
+});
+
+const hasBash = spawnSync("bash", ["--version"]).status === 0;
+
+describe.skipIf(!hasGnuEnv || !hasBash)("T208 — preuve (GNU env, bash -c) : `1&>x` est le mot `1` puis `&>x`", () => {
+  it("« env -u 1&>x -C docs pwd » tourne dans docs/", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "t208-bash-"));
+    tempDirs.push(dir);
+    fs.mkdirSync(path.join(dir, "docs"));
+    const r = spawnSync("bash", ["-c", "env -u 1&>x -C docs pwd"], { cwd: dir, encoding: "utf8" });
+    const out = fs.existsSync(path.join(dir, "x")) ? fs.readFileSync(path.join(dir, "x"), "utf8").trim() : null;
+    expect(out, `${out}\n${r.stdout}${r.stderr}`).toBe(fs.realpathSync(path.join(dir, "docs")));
   });
 });

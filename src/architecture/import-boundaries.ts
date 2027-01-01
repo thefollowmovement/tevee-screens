@@ -1041,20 +1041,23 @@ const ENV_OPTIONS_END = /[;()]|(?<![<>])[&|](?!>)/;
 
 /**
  * Mots et redirections d'une commande, coupés comme sh les coupe (T206,
- * tour 3) : une redirection (`<`, `>`, `>>`, `<<`, `<<-`, `<>`, `<&`, `>&`,
- * `>|`) termine le mot qui la précède même sans blanc (`-Senv>/dev/null` : mot
- * `-Senv`, redirection `>`, cible `/dev/null`). Groupe 1 : une redirection ;
- * sinon un mot (blancs et guillemets sont des bordures).
+ * tour 3) : une redirection (`<`, `>`, `>>`, `<<`, `<<-`, `<<<`, `<>`, `<&`,
+ * `>&`, `>|`, `&>`, `&>>`) termine le mot qui la précède même sans blanc
+ * (`-Senv>/dev/null` : mot `-Senv`, redirection `>`, cible `/dev/null`).
+ * Groupe 1 : une redirection ; sinon un mot (blancs et guillemets sont des
+ * bordures). `<<<`, `&>` et `&>>` sont des redirections de bash ; sous dash,
+ * `&` termine la commande (ENV_OPTIONS_END), donc la règle ne peut que refuser
+ * en trop.
  * Numéro de flux (T208) : un seul chiffre collé devant l'opérateur (`2>`),
  * comme dash, le sh de npm sous Debian/Ubuntu : `12>x` y donne le mot `12` puis
  * la redirection `>x`, et env reçoit `12`. Sous bash, `12>x` est une
- * redirection : la règle refuse alors en trop (`env -u 12>x -C docs` refusé),
- * jamais en moins. `&>`, `&>>` et `<<<` sont lus comme des redirections de
- * bash ; sous dash, `&` termine la commande (ENV_OPTIONS_END), donc refus en
- * trop seulement. `{nom}>` de bash est déjà refusé par la règle des caractères
- * du shell.
+ * redirection : la règle refuse alors en trop (`env -u 12>x -C docs` refusé).
+ * `&>` et `&>>` ne prennent pas de numéro de flux : sous bash, `1&>x` donne le
+ * mot `1` puis la redirection `&>x` (`env -u 1&>x -C docs` retire `1` et change
+ * de dossier : refusé). `{nom}>` de bash est déjà refusé par la règle des
+ * caractères du shell.
  */
-const SHELL_TOKEN = /(\d?(?:<<<|<<-|<<|<>|<&|>&|>>|>\||&>>|&>|[<>]))|[^\s"'<>&|]+/g;
+const SHELL_TOKEN = /(\d?(?:<<<|<<-|<<|<>|<&|>&|>>|>\||[<>])|&>>?)|[^\s"'<>&|]+/g;
 
 /** Raison du refus d'un changement de dossier (`cd`, `pushd`, `env -C`) à côté du mot exact. */
 const OTHER_DIR_WHY = "interdit avec --env-file-if-exists=.env.local (le fichier lu serait celui d'un autre dossier)";
