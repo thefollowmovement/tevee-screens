@@ -178,7 +178,6 @@ describe("T159 tour 2 — cookie de langue et personne déjà connectée (langue
   it.each([
     ["cookie en, invitation fr", "en", "fr", "en"],
     ["cookie fr, invitation en", "fr", "en", "fr"],
-    ["cookie illisible (valeur inconnue → français), invitation en", "de", "en", "fr"],
   ] as const)("%s : la page, le sélecteur, le titre et la langue envoyée à l'acceptation suivent le cookie", async (_label, cookie, invitation, expected) => {
     calls.cookie = cookie;
     calls.result = { state: "valide", name: "Ann", email: "ann@example.com", locale: invitation };
@@ -193,6 +192,29 @@ describe("T159 tour 2 — cookie de langue et personne déjà connectée (langue
     expect((view.container.querySelector('input[name="langue"]') as HTMLInputElement).value).toBe(expected);
     expect(document.documentElement.lang).toBe(expected);
     expect((await generateMetadata()).title).toBe(translate(expected, "meta.invitation"));
+  });
+
+  // T207 : remplace l'ancien cas « cookie illisible (valeur inconnue → français) »,
+  // qui comptait un tel cookie comme un choix. Mêmes attentes, sauf le titre de
+  // l'onglet : le serveur ne voit pas le jeton (`#`), il garde la langue de la requête.
+  it.each([
+    ["cookie illisible « de », invitation en", "de"],
+    ["cookie vide, invitation en", ""],
+    ["cookie « EN » (isLocale distingue la casse : pas une langue connue), invitation en", "EN"],
+  ] as const)("%s : compté comme absent, la page, le sélecteur et la langue envoyée suivent l'invitation", async (_label, cookie) => {
+    calls.cookie = cookie;
+    calls.result = { state: "valide", name: "Ann", email: "ann@example.com", locale: "en" };
+    const { default: Page, generateMetadata } = await import("./page");
+    window.history.replaceState(null, "", `/invitation#${TOKEN}`);
+    const view = render(await Page());
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(pressed()).toEqual(["en"]);
+    expect(screen.getByText(translate("en", "invitation.heading"))).toBeTruthy();
+    expect((view.container.querySelector('input[name="langue"]') as HTMLInputElement).value).toBe("en");
+    expect(document.documentElement.lang).toBe("en");
+    expect((await generateMetadata()).title).toBe(translate("fr", "meta.invitation"));
   });
 
   it("sans cookie : langue de la requête, puis celle de l'invitation (inchangé)", async () => {
