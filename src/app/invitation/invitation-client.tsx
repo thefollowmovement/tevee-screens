@@ -207,7 +207,7 @@ export function InvitationPanel({
     <div data-etat="valide" className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <h1 className="text-3xl font-bold tracking-tight text-prune">{translate(locale, "invitation.heading")}</h1>
-        <p className="text-prune/75">{translate(locale, "invitation.hello", { name: view.name })}</p>
+        <p className="text-prune/75">{translate(locale, view.team === true ? "invitation.helloTeam" : "invitation.hello", { name: view.name })}</p>
       </div>
       <form action={action} className="flex flex-col gap-5" noValidate>
         <input type="hidden" name="jeton" value={token} />

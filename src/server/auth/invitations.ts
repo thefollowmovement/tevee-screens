@@ -33,7 +33,8 @@ import { insertInvitation, usersRepository, type InvitationSeed, type User } fro
 import { parseNewClientUser } from "./session";
 
 export type InvitationLinkState =
-  | { state: "valide"; name: string; email: string; locale: Locale }
+  /** `team` (T202) : présent, et vrai, seulement pour un membre de l'équipe Tevee (invitation sans client). */
+  | { state: "valide"; name: string; email: string; locale: Locale; team?: true }
   | { state: "expiree" | "utilisee" | "remplacee" | "inconnue" };
 
 export type AcceptInvitationResult =
@@ -466,5 +467,8 @@ function linkState(
   // T152a (tour 2) : membre de l'équipe qui a déjà un mot de passe → invitation fermée.
   if (row.clientId === null && row.hasPassword) return { state: "remplacee" };
   if (row.expired) return { state: "expiree" };
-  return { state: "valide", name: row.name, email: row.email, locale: isLocale(row.locale) ? row.locale : "fr" };
+  const valid = { state: "valide", name: row.name, email: row.email, locale: isLocale(row.locale) ? row.locale : "fr" } as const;
+  // T202 : la page du lien a son propre texte pour l'équipe Tevee ; rien d'autre
+  // n'est ajouté, et rien ne change pour un commerçant.
+  return row.clientId === null ? { ...valid, team: true } : valid;
 }
