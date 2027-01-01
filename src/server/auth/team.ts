@@ -26,16 +26,9 @@ import type { Database } from "@/server/db";
 import { accounts, invitations, sessions, users } from "@/server/db/schema";
 import type { Auth } from "./better-auth";
 import { assertIdentifier, requireGlobalAdmin, type AccessContext } from "./context";
+import { readEmailAvailability, requireEmailSending, type InvitationEmailAvailability } from "./email-availability";
 import { ValidationError } from "./errors";
-import {
-  INVITATION_SUMMARY_FIELDS,
-  newInvitationSeed,
-  readEmailAvailability,
-  requireEmailSending,
-  summarizeInvitations,
-  type InvitationEmailAvailability,
-  type InvitationSummary,
-} from "./invitations";
+import { INVITATION_SUMMARY_FIELDS, newInvitationSeed, summarizeInvitations, type InvitationSummary } from "./invitations";
 import { generateInitialPassword, hashPassword } from "./passwords";
 import { isTeamAccount, teamRepository } from "./repositories/team";
 import type { User } from "./repositories/users";
