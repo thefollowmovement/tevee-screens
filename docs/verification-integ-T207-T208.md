@@ -1,0 +1,146 @@
+# Vérification de integ/T207-T208 — à finir (session du 2027-01-01 12:05)
+
+Arbre : febe8f36 = develop (bb0581d3) + T207 (eb491eb0) + T208 (663787bf, qui contient tout T206). Vrai ffmpeg (`FFMPEG_PATH=/usr/bin/ffmpeg FFPROBE_PATH=/usr/bin/ffprobe`).
+
+Ce qui est déjà fait sur cet arbre :
+- Première vérification complète, sur `integ/T206-T207-v2` (e087dac7 = develop + T207 + T206 tour 2, lancée à 12:06 pendant quatre sous-agents) : 1 290 fichiers verts sur 1 291. Seul rouge : `src/server/xibo/swagger-conformity.test.ts` (capture du Xibo simulé déjà prête sous la charge, voir T209), vert seul. Depuis, seuls `src/architecture/import-boundaries.ts`, des tests de `src/architecture` et `docs/decisions.md` ont changé (T206 tour 3, T208).
+- Sur 86251ce1 (même arbre que febe8f36, sauf le test `scripts-shell.t208.qa2.test.ts` corrigé ensuite pour les types) : `src/architecture`, `src/repo-hygiene.qa.test.ts`, `swagger-conformity` et les 55 fichiers de tests qui lisent `docs/decisions.md` : 93 fichiers verts (4 002 tests). `swagger-conformity` seul : 10 fois vert de suite. Lint vert.
+- Sur febe8f36 : `scripts-shell.t208.qa2.test.ts` vert (44/44, QA), eslint de ce fichier vert, types verts ; construction (`npm run build`, copie exportée, `NODE_OPTIONS=--max-old-space-size=4096` : sans cela elle manque de mémoire pendant sa vérification des types) **verte**.
+- Seconde vérification complète lancée à 13:59, arrêtée à 14:26 (fin de session ; lente à cause des autres contrôles) : aucun rouge à l'arrêt.
+
+Session suivante : lancer **seulement les fichiers de tests qui ne sont pas dans la liste ci-dessous** (plus `src/architecture/scripts-shell.t208.qa2.test.ts` avec hygiène et architecture si l'arbre a changé), sur une machine calme, puis fusionner T207 et T208 dans `develop` si tout est vert.
+
+## Fichiers verts sur cet arbre
+- src/app/(client)/ecrans/[id]/editor-imports.t129.qa.test.ts
+- src/app/(client)/ecrans/[id]/editor-imports.t129.test.ts
+- src/app/(client)/ecrans/capture-button.t14p.qa.test.tsx
+- src/app/actions-panne.t83b.test.ts
+- src/app/journal-panne.t82.qa.test.ts
+- src/app/pages-hors-base.t85a.qa.test.tsx
+- src/app/pages-panne.t84a.test.tsx
+- src/architecture/build-config.qa.test.ts
+- src/architecture/build-config.qa2.test.ts
+- src/architecture/build-config.qa3.test.ts
+- src/architecture/build-config.t113.qa.test.ts
+- src/architecture/build-config.t113.qa2.test.ts
+- src/architecture/build-config.t162.qa.test.ts
+- src/architecture/build-config.t162.test.ts
+- src/architecture/build-config.test.ts
+- src/architecture/client-bundle.t179.qa.test.ts
+- src/architecture/client-bundle.t179.test.ts
+- src/architecture/cloture-verrou.t06f.qa.test.ts
+- src/architecture/cloture-verrou.t06f.test.ts
+- src/architecture/erreurs-avec-valeur.t85a.test.ts
+- src/architecture/garde-fous-journaux.t87b.qa.test.ts
+- src/architecture/garde-fous-journaux.t90b.qa.test.ts
+- src/architecture/garde-fous-journaux.t90b.qa2.test.ts
+- src/architecture/garde-fous-journaux.t90b.qa3.test.ts
+- src/architecture/import-boundaries.cases.test.ts
+- src/architecture/import-boundaries.qa.test.ts
+- src/architecture/import-boundaries.qa2.test.ts
+- src/architecture/import-boundaries.qa3.test.ts
+- src/architecture/import-boundaries.test.ts
+- src/architecture/import-meta-url.t14b.qa.test.ts
+- src/architecture/import-meta-url.t14b.qa2.test.ts
+- src/architecture/import-meta-url.t14b.test.ts
+- src/architecture/import-tsx.t104.qa.test.ts
+- src/architecture/journal-sans-erreur.t82.test.ts
+- src/architecture/scripts-shell.t110.qa.test.ts
+- src/architecture/scripts-shell.t110.qa2.test.ts
+- src/architecture/scripts-shell.t110.test.ts
+- src/architecture/scripts-shell.t158.qa.test.ts
+- src/architecture/scripts-shell.t158.qa2.test.ts
+- src/architecture/scripts-shell.t158.test.ts
+- src/architecture/scripts-shell.t206.qa.test.ts
+- src/architecture/scripts-shell.t206.test.ts
+- src/e2e-double-clic.t127.qa.test.ts
+- src/e2e-parcours-lancement.t98a.qa.test.ts
+- src/e2e-scripts.t128.qa.test.ts
+- src/e2e-scripts.t14q.qa.test.ts
+- src/e2e-scripts.t165.qa.test.ts
+- src/e2e-scripts.t178.qa.test.ts
+- src/repo-hygiene.qa.test.ts
+- src/server/auth/bootstrap.t154.qa.test.ts
+- src/server/auth/bootstrap.t200.qa.test.ts
+- src/server/auth/connexion-apres-relecture-reel.t80.qa.test.ts
+- src/server/auth/connexion-apres-relecture.t80.test.ts
+- src/server/auth/connexion-cookie.t80.qa.test.ts
+- src/server/auth/connexion-reel.t79b.qa.test.ts
+- src/server/auth/connexion.qa.test.ts
+- src/server/auth/ecran-libere.t53.test.ts
+- src/server/auth/email-change.t151a.qa.test.ts
+- src/server/auth/email-change.t151a.qa2.test.ts
+- src/server/auth/email-change.t151a.test.ts
+- src/server/auth/invitations.t107a.qa.test.ts
+- src/server/auth/invitations.t107a.test.ts
+- src/server/auth/limiteur-ip-inconnue.t14c.qa.test.ts
+- src/server/auth/limiteur-tour3.qa.test.ts
+- src/server/auth/mot-de-passe.t131.test.ts
+- src/server/auth/mot-de-passe.t180.qa.test.ts
+- src/server/auth/recherche-medias.t14w.test.ts
+- src/server/auth/repositories/campaigns-verrous.t196.qa.test.ts
+- src/server/auth/repositories/database-compatibility.t97a.qa.test.ts
+- src/server/auth/scripts.qa.test.ts
+- src/server/auth/session.test.ts
+- src/server/campaigns/validate.t09e.qa.test.ts
+- src/server/campaigns/xibo-coherence.qa.test.ts
+- src/server/db/backup/reel.t71.qa.test.ts
+- src/server/db/database-url.t120.qa.test.ts
+- src/server/db/installation-reprises.t169.qa.test.ts
+- src/server/db/installation-reprises.t169.test.ts
+- src/server/db/installation.t148.qa.test.ts
+- src/server/db/migrations-dossier.t120.qa.test.ts
+- src/server/db/pglite-instantane.t34.qa.test.ts
+- src/server/media/images-coupees.t114.qa.test.ts
+- src/server/media/images-coupees.t163.qa.test.ts
+- src/server/media/nom-fichier.t14u.qa.test.ts
+- src/server/publish/arrets-sans-alerte.t173.qa.test.ts
+- src/server/publish/arrets-sans-alerte.t61.test.ts
+- src/server/requetes-listes.t37.test.tsx
+- src/server/xibo/swagger-conformity.test.ts
+- src/server/xibo/usage-layouts.t17.qa.test.ts
+- src/worker/alerts-t12.qa.test.ts
+- src/worker/arret-layout-recree.t76.qa.test.ts
+- src/worker/arret-processus.t14d.qa2.test.ts
+- src/worker/banc-lent.t136.qa.test.ts
+- src/worker/doute-borne.t72.qa.test.tsx
+- src/worker/ecran-libere.t53.qa.test.tsx
+- src/worker/en-cours-juste.t69.qa.test.tsx
+- src/worker/espaces-alertes.t102c1.test.ts
+- src/worker/evenements-isolation.t31b.qa.test.ts
+- src/worker/evenements-journal.t31d.qa.test.ts
+- src/worker/evenements-regroupement.t31c.qa2.test.ts
+- src/worker/express-rafales.t74.qa.test.tsx
+- src/worker/express-reessai.t53.qa2.test.ts
+- src/worker/jobs/bail-marques.t125.test.ts
+- src/worker/jobs/express-remplacement.t133.qa.test.ts
+- src/worker/jobs/express-remplacement.t135.qa.test.ts
+- src/worker/jobs/express-remplacement.t135.qa2.test.ts
+- src/worker/liste-ancien-client.t60.qa.test.ts
+- src/worker/marque-envoi.t58a.qa3.test.ts
+- src/worker/marque-passage.t95.test.ts
+- src/worker/masquage-smtp-espaces.t144.test.ts
+- src/worker/media-conversion.t20.qa.test.ts
+- src/worker/menage-pannes.t95.qa.test.ts
+- src/worker/menage-prudent.t87a.qa.test.ts
+- src/worker/menage-prudent.t87a.test.ts
+- src/worker/modification-verifiee.t86.qa.test.ts
+- src/worker/prepare-screen.qa.test.ts
+- src/worker/prepare-screen.qa2.test.ts
+- src/worker/prepare-screen.tour2.test.ts
+- src/worker/publication-client-desactive.t58a.test.ts
+- src/worker/relancer-arret.t33b.qa.test.ts
+- src/worker/relancer-arret.t33d.qa.test.ts
+- src/worker/relancer-arret.t33d.test.ts
+- src/worker/relancer-arret.t33e.qa.test.ts
+- src/worker/relancer-arret.t33e.qa2.test.ts
+- src/worker/relancer-arret.t33e.test.ts
+- src/worker/remise-en-service.t58c.qa.test.tsx
+- src/worker/reprises-t60.t68.qa.test.ts
+- src/worker/reprises.t30a.qa.test.ts
+- src/worker/reprises.t30a.qa2.test.ts
+- src/worker/restes-ancien-visuel.t93.qa.test.ts
+- src/worker/restes-ancien-visuel.t93.test.ts
+- src/worker/script-npm.t104.test.ts
+- src/worker/version-longue-inutile.t168.test.ts
+- src/worker/video-loop.t19a.qa.test.ts
