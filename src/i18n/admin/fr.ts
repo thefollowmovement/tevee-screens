@@ -334,6 +334,9 @@ export const adminFr = {
     "La personne sera déconnectée et devra se reconnecter avec la nouvelle adresse. Son mot de passe ne change pas.",
   "admin.emailChange.ownHelp":
     "Vous restez connecté ici\u00a0; vos autres sessions seront fermées. Votre mot de passe ne change pas.",
+  // T201 : compte pas encore activé (aucun mot de passe).
+  "admin.emailChange.helpNoPassword":
+    "Cette personne n'a pas encore choisi de mot de passe. Si son invitation est encore valable, une nouvelle invitation sera préparée pour la nouvelle adresse et l'ancien lien ne marchera plus. Sinon, le message affiché après l'enregistrement vous dira comment lui permettre de se connecter.",
   "admin.emailChange.currentPassword": "Votre mot de passe actuel",
   "admin.emailChange.submit": "Enregistrer la nouvelle adresse",
   "admin.emailChange.pending": "Enregistrement…",
@@ -349,15 +352,36 @@ export const adminFr = {
     "Elle n'avait pas encore accepté son invitation\u00a0: une nouvelle invitation part vers la nouvelle adresse, l'ancien lien ne marche plus.",
   "admin.emailChange.invitationPrepared":
     "Elle n'avait pas encore accepté son invitation\u00a0: une nouvelle invitation a été préparée pour la nouvelle adresse, l'ancien lien ne marche plus.",
-  "admin.emailChange.invitationHeldAccount": "Elle ne partira que si le compte est réactivé dans les 72\u00a0heures.",
+  "admin.emailChange.invitationHeldAccount": "Le compte reste désactivé\u00a0: l'invitation ne partira que s'il est réactivé dans les 72\u00a0heures.",
   "admin.emailChange.invitationHeldClient": "Elle ne partira que si le client est réactivé dans les 72\u00a0heures.",
-  "admin.emailChange.invitationHeldBoth": "Elle ne partira que si le compte et le client sont réactivés dans les 72\u00a0heures.",
+  "admin.emailChange.invitationHeldBoth":
+    "Le compte reste désactivé, et le client aussi\u00a0: l'invitation ne partira que s'ils sont réactivés tous les deux dans les 72\u00a0heures.",
   "admin.emailChange.invitationWaiting":
     "L'envoi d'e-mails n'est pas réglé\u00a0: aucun e-mail n'est parti, et cette invitation attend et ne partira que s'il est réglé dans les 72\u00a0heures. Sinon, donnez-lui un mot de passe initial avec «\u00a0Nouveau mot de passe initial\u00a0».",
+  "admin.emailChange.invitationWaitingHeld":
+    "L'envoi d'e-mails n'est pas réglé\u00a0: aucun e-mail n'est parti, et cette invitation attend aussi qu'il soit réglé dans ces 72\u00a0heures. Sinon, après la réactivation, donnez-lui un mot de passe initial avec «\u00a0Nouveau mot de passe initial\u00a0».",
   "admin.emailChange.needsInvitation":
     "Cette personne n'a pas encore choisi de mot de passe et son invitation n'est plus valable\u00a0: elle doit recevoir une nouvelle invitation pour se connecter.",
   "admin.emailChange.needsInvitationEmailOff":
     "L'envoi d'e-mails n'est pas réglé\u00a0: aucun e-mail n'est parti et aucune invitation ne peut partir. Donnez-lui plutôt un mot de passe initial avec «\u00a0Nouveau mot de passe initial\u00a0», et prévenez-la vous-même de sa nouvelle adresse.",
+  // T201 : commerçant sans mot de passe qui n'a jamais eu d'invitation.
+  "admin.emailChange.neverInvited":
+    "Cette personne n'a pas encore de mot de passe et n'a jamais reçu d'invitation\u00a0: elle ne peut pas encore se connecter.",
+  // T201 : fiche d'un client, le bouton à utiliser (et d'abord la réactivation tant qu'il est caché).
+  "admin.emailChange.resendHint": "Pour la lui envoyer, utilisez le bouton «\u00a0Renvoyer l'invitation\u00a0» de son compte, sur cette fiche.",
+  "admin.emailChange.resendAfterReactivationAccount":
+    "Pour la lui envoyer, réactivez d'abord son compte («\u00a0Réactiver\u00a0»), puis utilisez le bouton «\u00a0Renvoyer l'invitation\u00a0» de son compte, sur cette fiche.",
+  "admin.emailChange.resendAfterReactivationClient":
+    "Pour la lui envoyer, réactivez d'abord le client («\u00a0Réactiver le client\u00a0»), puis utilisez le bouton «\u00a0Renvoyer l'invitation\u00a0» de son compte, sur cette fiche.",
+  "admin.emailChange.resendAfterReactivationBoth":
+    "Pour la lui envoyer, réactivez d'abord le client («\u00a0Réactiver le client\u00a0») et son compte («\u00a0Réactiver\u00a0»), puis utilisez le bouton «\u00a0Renvoyer l'invitation\u00a0» de son compte, sur cette fiche.",
+  "admin.emailChange.initialPasswordHint": "Pour qu'elle puisse se connecter, donnez-lui un mot de passe initial avec «\u00a0Nouveau mot de passe initial\u00a0».",
+  "admin.emailChange.initialPasswordAfterReactivationAccount":
+    "Pour qu'elle puisse se connecter, réactivez d'abord son compte («\u00a0Réactiver\u00a0»), puis donnez-lui un mot de passe initial avec «\u00a0Nouveau mot de passe initial\u00a0».",
+  "admin.emailChange.initialPasswordAfterReactivationClient":
+    "Pour qu'elle puisse se connecter, réactivez d'abord le client («\u00a0Réactiver le client\u00a0»), puis donnez-lui un mot de passe initial avec «\u00a0Nouveau mot de passe initial\u00a0».",
+  "admin.emailChange.initialPasswordAfterReactivationBoth":
+    "Pour qu'elle puisse se connecter, réactivez d'abord le client («\u00a0Réactiver le client\u00a0») et son compte («\u00a0Réactiver\u00a0»), puis donnez-lui un mot de passe initial avec «\u00a0Nouveau mot de passe initial\u00a0».",
   // Membre de l'équipe Tevee sans mot de passe, invitation expirée (T199) : renvoi depuis la page Équipe.
   "admin.emailChange.teamResendHint":
     "Pour la lui envoyer, utilisez le bouton «\u00a0Renvoyer l'invitation\u00a0» de son compte, sur cette page.",
@@ -369,6 +393,7 @@ export const adminFr = {
     "L'envoi d'e-mails n'est pas réglé\u00a0: aucun e-mail n'est parti et aucune invitation ne peut partir. Une fois l'envoi d'e-mails réglé, réactivez son compte («\u00a0Réactiver\u00a0»), puis utilisez le bouton «\u00a0Renvoyer l'invitation\u00a0» de son compte, sur cette page. Prévenez-la vous-même de sa nouvelle adresse.",
   "admin.emailChange.noticesQueued": "Un e-mail d'information part à l'ancienne et à la nouvelle adresse.",
   "admin.emailChange.noticesQueuedOld": "Un e-mail d'information part aussi à l'ancienne adresse.",
+  "admin.emailChange.noticesQueuedOldHeld": "L'e-mail d'information à l'ancienne adresse, lui, part tout de suite.",
   "admin.emailChange.noticesOff": "L'envoi d'e-mails n'est pas réglé\u00a0: aucun e-mail d'information n'est parti.",
   "admin.emailChange.noticesOffTell":
     "L'envoi d'e-mails n'est pas réglé\u00a0: aucun e-mail n'est parti. Prévenez vous-même la personne de sa nouvelle adresse.",

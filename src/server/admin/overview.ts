@@ -250,6 +250,8 @@ export interface AdminClientDetail {
   restaurants: RestaurantWithScreenCount[];
   /** Comptes limités (gérants, T15c3) : identifiant du compte → ses restaurants, triés par nom. */
   restaurantAccess: Map<string, string[]>;
+  /** Comptes du client qui ont un mot de passe (T201 : aide du changement d'adresse). */
+  usersWithPassword: Set<string>;
   /** Autres clients actifs (pour « Changer de client »). */
   otherClients: { id: string; name: string }[];
 }
@@ -265,13 +267,14 @@ export async function loadAdminClient(
   const data = options.data ?? getDataAccess();
   const threshold = options.offlineAfterMinutes ?? offlineThresholdMinutes();
   const client = await data.clients.get(ctx, clientId);
-  const [heartbeat, allClients, users, screens, restaurants, restaurantAccess] = await Promise.all([
+  const [heartbeat, allClients, users, screens, restaurants, restaurantAccess, usersWithPassword] = await Promise.all([
     data.serviceHeartbeat.get(ctx),
     data.clients.list(ctx),
     data.users.list(ctx),
     data.screens.list(ctx),
     data.restaurants.list(ctx, { clientId: client.id }),
     data.users.restaurantAccessByUser(ctx, client.id),
+    data.users.withPasswordOf(ctx, client.id),
   ]);
   const own = screens.filter((s) => s.clientId === client.id);
   const latest = await latestPrepareJobs(data, ctx, own);
@@ -281,6 +284,7 @@ export async function loadAdminClient(
     screens: own.map((s) => toView(s, allClients, latest, now, threshold, heartbeat, options.locale ?? "fr")),
     restaurants,
     restaurantAccess,
+    usersWithPassword,
     otherClients: allClients
       .filter((c) => c.active && c.id !== client.id)
       .map((c) => ({ id: c.id, name: c.name }))

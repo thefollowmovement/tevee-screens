@@ -39,6 +39,11 @@ export interface EmailChangeResult {
    */
   needsInvitation: boolean;
   /**
+   * T201 : `needsInvitation` et le compte n'a jamais eu d'invitation (pas même
+   * expirée) : « Renvoyer l'invitation » ne peut rien renvoyer.
+   */
+  neverInvited: boolean;
+  /**
    * Client du compte actif (toujours vrai pour l'équipe Tevee). Désactivé : une
    * invitation préparée ne part pas tant qu'il n'est pas réactivé (T151b).
    */
@@ -111,11 +116,13 @@ export function createEmailChangeService(deps: {
         },
         { invitation: newInvitationSeed(secret), notices: availability.canSend },
       );
+      const needsInvitation = invitable(changed.user) && !changed.hasPassword && changed.invitationId === null;
       return {
         user: changed.user,
         oldEmail: changed.oldEmail,
         invitation: changed.invitationId === null ? null : { id: changed.invitationId, emailSending: availability.canSend },
-        needsInvitation: invitable(changed.user) && !changed.hasPassword && changed.invitationId === null,
+        needsInvitation,
+        neverInvited: needsInvitation && !changed.invited,
         clientActive: changed.clientActive,
         notices: availability.canSend ? "queued" : "emailOff",
       };
