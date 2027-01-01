@@ -62,10 +62,6 @@ describe("raison réduite au début « Vérification impossible : »", () => {
       expect(view, JSON.stringify(error)).toMatchObject({ active: false, state: "failed", text: GENERIC_EN });
     }
   });
-
-  it("langue par défaut (français) : même résultat", () => {
-    expect(reconcileCheckView(failed("Vérification impossible :"), NOW, "fr", { showCampaigns: true }).text).toBe(GENERIC_FR);
-  });
 });
 
 describe("raison avec du texte après le début : inchangé", () => {

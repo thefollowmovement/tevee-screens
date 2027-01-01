@@ -11,6 +11,8 @@
 // - plus là → « aucun écart », même si la dernière tâche a échoué.
 // Une pause en échec AVANT la désactivation est réparée par la tâche d'arrêt
 // (mise à jour réussie) : plus de message, comme le veut T103.
+// T203 : la tâche d'arrêt passe aussi en échec par le vrai chemin (Xibo simulé
+// qui refuse le retrait du passage) : alerte « tâche en échec », même résultat.
 // Banc : PGlite + Xibo simulé. Aucune date fixe (règle T38).
 import { and, desc, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -19,6 +21,7 @@ import { translateAdmin } from "@/i18n/admin";
 import { loadDriftsPage } from "@/server/admin/drifts";
 import { setClientActive } from "@/server/admin/management";
 import { parseReconcileResult, reconcileCheckView } from "@/server/admin/reconcile-check";
+import { JOB_FAILED_ALERT } from "@/server/alerts/types";
 import { createDataAccess, type DataAccess } from "@/server/auth";
 import { createCampaign, pauseCampaign } from "@/server/campaigns/service";
 import { alerts, campaignXiboEvents, clients, jobs, media, screens } from "@/server/db/schema";
@@ -140,9 +143,11 @@ const openDrifts = async () =>
   );
 
 const FR_ONE_DRIFT = /^Revérifié à \d{2}:\d{2}\u00a0: 1 écart toujours présent\.$/;
-const EN_ONE_DRIFT = /^Checked again at \d{1,2}:\d{2}\s[AP]M: 1 difference still there\.$/;
+// Avant AM/PM : l'espace insécable U+00A0 que rend `formatTime` (src/i18n/format.ts
+// remplace l'espace ordinaire ou fine U+202F d'ICU), comme `format.t16a.qa`.
+const EN_ONE_DRIFT = /^Checked again at \d{1,2}:\d{2}\u00a0[AP]M: 1 difference still there\.$/;
 const FR_CLEAN = /^Revérifié à \d{2}:\d{2}\u00a0: aucun écart\.$/;
-const EN_CLEAN = /^Checked again at \d{1,2}:\d{2}\s[AP]M: no differences\.$/;
+const EN_CLEAN = /^Checked again at \d{1,2}:\d{2}\u00a0[AP]M: no differences\.$/;
 
 describe("T155 — client désactivé, dernière mise à jour d'une campagne en échec : « Revérifier »", () => {
   it("arrêt de la campagne en échec, passage encore dans Xibo : écart « diffusion encore présente », pas « partielle » (FR et EN)", async () => {
@@ -175,6 +180,49 @@ describe("T155 — client désactivé, dernière mise à jour d'une campagne en 
 
     // Le message reste à la vérification suivante, tant que le passage est dans Xibo.
     expect((await reverify()).result).toEqual({ outcome: "checked", drifts: 1 });
+  });
+
+  it("arrêt refusé par Xibo (vrai chemin : worker + Xibo simulé) : alerte « tâche en échec », puis même résultat de « Revérifier »", async () => {
+    const id = await addCampaign("Happy hour");
+    const [recorded] = await b.handle.db.select().from(campaignXiboEvents).where(eq(campaignXiboEvents.campaignId, id));
+    const eventPath = `/api/schedule/${recorded!.xiboEventId}`;
+    // Xibo refuse le retrait du passage de la campagne, à chaque essai (les autres appels passent).
+    b.mock.control({ type: "http", path: eventPath, method: "DELETE", status: 500 });
+    await deactivate();
+    await runAll();
+
+    const syncs = await syncJobs(id);
+    const stop = syncs[0]!;
+    expect(stop.status).toBe("failed");
+    expect(stop.attempts).toBeGreaterThan(1);
+    expect(stop.error).toBeTruthy();
+    // Le worker a vraiment demandé le retrait à Xibo, une fois par essai, et Xibo l'a refusé.
+    const deletes = b.mock.requests().filter((r) => r.method === "DELETE" && r.path === eventPath);
+    expect(deletes).toHaveLength(stop.attempts);
+    expect(b.mock.state.events.has(recorded!.xiboEventId)).toBe(true);
+    // L'alerte « tâche en échec » de la tâche d'arrêt existe et reste ouverte.
+    const failedAlerts = () =>
+      b.handle.db.select().from(alerts).where(and(eq(alerts.type, JOB_FAILED_ALERT), eq(alerts.resolved, false)));
+    const expectedAlert = expect.objectContaining({
+      clientId: b.ids.A,
+      targetType: "job",
+      targetId: stop.id,
+      details: expect.objectContaining({ jobId: stop.id, jobType: "sync_campaign", campaignId: id }),
+    });
+    expect(await failedAlerts()).toEqual([expectedAlert]);
+
+    // « Revérifier » : même résultat que quand la tâche est passée en échec directement en base.
+    const check = await reverify();
+    expect(check.result).toEqual({ outcome: "checked", drifts: 1 });
+    expect(check.state).toBe("drifts");
+    expect(check.fr).toMatch(FR_ONE_DRIFT);
+    expect(check.en).toMatch(EN_ONE_DRIFT);
+    expect(await openDrifts()).toEqual([
+      expect.objectContaining({ kind: "inactive_client_still_showing", campaignId: id, campaignName: "Happy hour" }),
+    ]);
+    // La revérification n'a rien relancé ni fermé.
+    expect((await syncJobs(id)).map((j) => [j.id, j.status])).toEqual(syncs.map((j) => [j.id, j.status]));
+    expect(await failedAlerts()).toEqual([expectedAlert]);
   });
 
   it("arrêt de la campagne en échec mais passage absent de Xibo : aucun écart (Xibo est lu directement)", async () => {
