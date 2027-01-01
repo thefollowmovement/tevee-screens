@@ -22,6 +22,8 @@
 //      la lecture continue sur les mots suivants), redirection collée à un mot
 //      d'env (`-Senv>log`, coupé par sh avant `>`), npm avec trois tirets ou
 //      plus (`---userconfig`, npm 10 retire tous les tirets du début).
+//   6. T208 : devant une redirection, un seul chiffre est un numéro de flux
+//      (dash) : `env -u 12>x -C docs` (env reçoit `12`) est refusé.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { builtinModules } from "node:module";
@@ -435,6 +437,85 @@ describe.skipIf(!hasGnuEnv)("T206 tour 3 — preuves (GNU env, sh -c) : dossier 
 
   it.each(["env -Senv#x -C docs pwd", "env -Senv2<x.txt -C docs pwd"])("témoin : « %s » ne tourne pas dans docs/", (commande) => {
     const r = pwdIn(commande);
+    expect(r.inDocs, r.out).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// T208 — numéro de flux à un seul chiffre (dash). Sous dash, le sh de npm sous
+// Debian/Ubuntu, `12>x` donne le mot `12` (reçu par env) puis la redirection
+// `>x` : `env -u 12>x -C docs` retire la variable `12` et change de dossier.
+// `1>x` et `2>x` sont des redirections : env reçoit `-u -C docs`, `-C` est le
+// nom de la variable retirée et `docs` la commande lancée (pas de -C).
+// ---------------------------------------------------------------------------
+
+const T208_REFUSED: string[] = [
+  `env -u 12>out.txt -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -a 99<package.json -C docs node ${WORD} ../scripts/x.mjs`,
+  `env --unset 12>x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 12> x -C docs node ${WORD} ../scripts/x.mjs`,
+];
+
+describe("T208 — numéro de plusieurs chiffres devant une redirection : c'est un mot (dash), refusé", () => {
+  const result = batch(T208_REFUSED);
+  it.each(T208_REFUSED)("« %s » → refusé (autre dossier)", (commande) => {
+    const v = hooks(result().get(commande) ?? []);
+    expect(v, show(v)).toHaveLength(1);
+    expect(v[0]!.rule).toContain(OTHER_DIR);
+  });
+
+  it("`{nom}>` de bash : refusé par la règle des caractères du shell", () => {
+    const v = packageViolations(checkScripts({ a: `env -u {a}>x -C docs node ${WORD} ../scripts/x.mjs` }));
+    expect(v.some((x) => x.rule.includes("caractère interdit dans un script de package.json")), show(v)).toBe(true);
+  });
+});
+
+const T208_ACCEPTED: string[] = [
+  `env -u 1>x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 2>x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 0<package.json -C docs node ${WORD} ../scripts/x.mjs`,
+  `node ${WORD} scripts/x.mjs 2>&1`,
+  `node ${WORD} scripts/x.mjs >log 2>&1`,
+  `env -u X 2>&1 node ${WORD} scripts/x.mjs`,
+  "env -C docs node scripts/x.mjs 2>&1",
+];
+
+describe("T208 — un seul chiffre devant une redirection : témoins acceptés", () => {
+  const result = batch(T208_ACCEPTED);
+  it.each(T208_ACCEPTED)("« %s » → accepté", (commande) => {
+    const v = result().get(commande) ?? [];
+    expect(v, show(v)).toEqual([]);
+  });
+
+  it("le vrai package.json reste accepté", () => {
+    const { scripts } = JSON.parse(fs.readFileSync(path.join(REPO, "package.json"), "utf8")) as { scripts: Record<string, string> };
+    const v = packageViolations(checkScripts(scripts));
+    expect(v, show(v)).toEqual([]);
+  });
+});
+
+/** Vrai si `sh` lit `12<fichier` comme le mot `12` puis `<fichier` (dash). */
+const shKeepsMultiDigitWord = (spawnSync("sh", ["-c", "echo a 12</dev/null"], { encoding: "utf8" }).stdout ?? "") === "a 12\n";
+
+describe.skipIf(!hasGnuEnv || !shKeepsMultiDigitWord)("T208 — preuves (GNU env, sh -c sous dash) : dossier où la commande tourne", () => {
+  // La commande lancée écrit son dossier dans res.txt (sa sortie peut être redirigée).
+  const runsInDocs = (commande: string) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "t208-env-"));
+    tempDirs.push(dir);
+    fs.mkdirSync(path.join(dir, "docs"));
+    const res = path.join(dir, "res.txt");
+    const r = spawnSync("sh", ["-c", `${commande} node -e "require('fs').writeFileSync('${res}', process.cwd())"`], { cwd: dir, encoding: "utf8" });
+    const cwd = fs.existsSync(res) ? fs.readFileSync(res, "utf8") : null;
+    return { inDocs: cwd === fs.realpathSync(path.join(dir, "docs")), out: `${cwd}\n${r.stdout}${r.stderr}` };
+  };
+
+  it.each(["env -u 12>out.txt -C docs", "env --unset 12>x -C docs", "env -u 12> x -C docs"])("« %s » tourne dans docs/", (commande) => {
+    const r = runsInDocs(commande);
+    expect(r.inDocs, r.out).toBe(true);
+  });
+
+  it.each(["env -u 1>x -C docs", "env -u 2>x -C docs"])("témoin : « %s » ne tourne pas dans docs/", (commande) => {
+    const r = runsInDocs(commande);
     expect(r.inDocs, r.out).toBe(false);
   });
 });
