@@ -146,7 +146,7 @@ describe("suppression d'une ligne encore liée à Xibo", () => {
     const m = await data.media.create(ctx.a, { name: "x", type: "image", sizeBytes: 1, mimeType: "image/png" });
     await data.media.update(ctx.admin, m.id, { xiboMediaId: 3001 });
     await expect(data.media.delete(ctx.a, m.id)).rejects.toThrow(
-      new ValidationError("Ce média est encore dans Xibo\u00a0: il doit d'abord y être supprimé."),
+      new ValidationError("Ce média n'est pas encore retiré des écrans\u00a0: réessayez dans un instant."),
     );
     await data.media.update(ctx.admin, m.id, { xiboMediaId: null });
     await data.media.delete(ctx.a, m.id);

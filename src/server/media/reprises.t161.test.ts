@@ -116,14 +116,19 @@ describe("T161 (3) : diffusion express en échec qui bloque encore", () => {
     expect(plain(describeUsageIn("en", usage("failed")))).toBe(
       "express broadcast of Nov 27, 2026, 6:00 PM (failed, not yet removed from screens)",
     );
-    for (const status of ["ended", "cancelled"]) {
-      expect(plain(describeUsageIn("fr", usage(status)))).toBe(
-        "la diffusion express du 27 novembre 2026 à 18:00 (terminée, pas encore retirée des écrans)",
-      );
-      expect(plain(describeUsageIn("en", usage(status)))).toBe(
-        "express broadcast of Nov 27, 2026, 6:00 PM (finished, not yet removed from screens)",
-      );
-    }
+    expect(plain(describeUsageIn("fr", usage("ended")))).toBe(
+      "la diffusion express du 27 novembre 2026 à 18:00 (terminée, pas encore retirée des écrans)",
+    );
+    expect(plain(describeUsageIn("en", usage("ended")))).toBe(
+      "express broadcast of Nov 27, 2026, 6:00 PM (finished, not yet removed from screens)",
+    );
+    // T211 : annulée → « arrêtée » / “stopped”.
+    expect(plain(describeUsageIn("fr", usage("cancelled")))).toBe(
+      "la diffusion express du 27 novembre 2026 à 18:00 (arrêtée, pas encore retirée des écrans)",
+    );
+    expect(plain(describeUsageIn("en", usage("cancelled")))).toBe(
+      "express broadcast of Nov 27, 2026, 6:00 PM (stopped, not yet removed from screens)",
+    );
     for (const status of ["pending", "active"]) {
       expect(plain(describeUsageIn("fr", usage(status)))).toBe("la diffusion express du 27 novembre 2026 à 18:00");
       expect(plain(describeUsageIn("en", usage(status)))).toBe("express broadcast of Nov 27, 2026, 6:00 PM");
@@ -157,15 +162,16 @@ describe("T161 (4) : anglais, une seule forme « removed from screens »", () =>
   );
 
   it("libellés des endroits et phrases du refus", () => {
-    expect(keys.length).toBe(8);
+    // T211 : + `mediaPlace.expressCancelled`.
+    expect(keys.length).toBe(9);
     for (const key of keys) expect(en[key], key).not.toMatch(/removed from the screens/);
-    for (const key of ["mediaPlace.expressEnded", "mediaPlace.expressFailed", "mediaActions.confirmText", "mediaActions.inUse", "mediaError.stillUsed"] as const) {
+    for (const key of ["mediaPlace.expressEnded", "mediaPlace.expressFailed", "mediaPlace.expressCancelled", "mediaActions.confirmText", "mediaActions.inUse", "mediaError.stillUsed"] as const) {
       expect(en[key], key).toMatch(/removed from screens\b/);
     }
   });
 
   it("le français garde « retirée des écrans » partout", () => {
-    for (const key of ["mediaPlace.expressEnded", "mediaPlace.expressFailed", "mediaActions.confirmText", "mediaActions.inUse", "mediaError.stillUsed"] as const) {
+    for (const key of ["mediaPlace.expressEnded", "mediaPlace.expressFailed", "mediaPlace.expressCancelled", "mediaActions.confirmText", "mediaActions.inUse", "mediaError.stillUsed"] as const) {
       expect(fr[key], key).toMatch(/retirée des écrans/);
     }
   });

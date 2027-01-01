@@ -40,6 +40,8 @@ const plain = (s: string) => s.replace(/[\u00a0\u202f]/g, " ");
 const GONE_FR = "Visuel supprimé";
 const GONE_EN = "Deleted design";
 const NOT_REMOVED = "(terminée, pas encore retirée des écrans)";
+/** T211 : diffusion annulée qui bloque encore. */
+const STOPPED_NOT_REMOVED = "(arrêtée, pas encore retirée des écrans)";
 
 let b: Bench;
 let data: DataAccess;
@@ -154,9 +156,9 @@ describe("T112 QA — plusieurs diffusions, une seule bloque", () => {
     await expressJob(blocking.id, "failed");
 
     const error = await refused(media.id);
-    expect(error.places.map(plain)).toEqual([`la diffusion express du 7 novembre 2026 à 10:00 ${NOT_REMOVED}`]);
+    expect(error.places.map(plain)).toEqual([`la diffusion express du 7 novembre 2026 à 10:00 ${STOPPED_NOT_REMOVED}`]);
     expect(error.placesIn("en").map(plain)).toEqual([
-      "express broadcast of Nov 7, 2026, 10:00 AM (finished, not yet removed from screens)",
+      "express broadcast of Nov 7, 2026, 10:00 AM (stopped, not yet removed from screens)",
     ]);
 
     // Le retrait finit par réussir (relance) : plus rien ne bloque.
@@ -174,7 +176,7 @@ describe("T112 QA — plusieurs diffusions, une seule bloque", () => {
   it("diffusion remplacée (`cancelReason = replaced`) dont le passage est encore enregistré : bloque ; retirée : ne bloque plus", async () => {
     const media = await uploaded();
     const replaced = await express(media.id, "2026-11-10T09:00:00Z", "cancelled", { replaced: true, removed: false });
-    expect((await refused(media.id)).places.map(plain)).toEqual([`la diffusion express du 10 novembre 2026 à 10:00 ${NOT_REMOVED}`]);
+    expect((await refused(media.id)).places.map(plain)).toEqual([`la diffusion express du 10 novembre 2026 à 10:00 ${STOPPED_NOT_REMOVED}`]);
     await b.handle.db.update(expressBroadcasts).set({ xiboEventId: null }).where(eq(expressBroadcasts.id, replaced.id));
     await deletedForGood(media);
     expect((await broadcastRow(replaced.id))!.mediaId).toBeNull();

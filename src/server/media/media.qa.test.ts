@@ -458,7 +458,8 @@ describe("QA T07a — demande de suppression", () => {
   }
 
   // T112 : décision de Mehdi du 2026-12-25 — terminée ou annulée ET retirée de Xibo : acceptée ;
-  // encore enregistrée dans Xibo : refusée, « (terminée, pas encore retirée des écrans) » dans la liste.
+  // encore enregistrée dans Xibo : refusée, « (terminée, pas encore retirée des écrans) » dans la liste
+  // (« arrêtée » pour l'annulée, T211).
   it("utilisé par une diffusion express terminée ou annulée : acceptée une fois retirée, refusée tant qu'elle ne l'est pas", async () => {
     const removed = await imported();
     const media = await imported();
@@ -482,7 +483,7 @@ describe("QA T07a — demande de suppression", () => {
     expect(error).toBeInstanceOf(MediaInUseError);
     expect((error as MediaInUseError).places).toEqual([
       "la diffusion express du 29 mars 2026 à 01:30 (terminée, pas encore retirée des écrans)",
-      "la diffusion express du 30 mars 2026 à 02:30 (terminée, pas encore retirée des écrans)",
+      "la diffusion express du 30 mars 2026 à 02:30 (arrêtée, pas encore retirée des écrans)",
     ]);
   });
 
