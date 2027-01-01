@@ -850,3 +850,151 @@ describe.skipIf(!hasNpm)("T206 QA tour 2 — preuves (npm 10) : trois tirets ou 
     },
   );
 });
+
+// ---------------------------------------------------------------------------
+// 8. Tour 3 de la QA (après 2ed1e36c) : découpe des mots d'env (commandWords)
+//    et commentaire de -S. Les 10 cas de la section 7 passent.
+//    Contournement PROUVÉ (`it` rouges, critère 1) : `commandWords` lit un
+//    numéro de plusieurs chiffres collé à une redirection (`12>&2`,
+//    `10<package.json`) comme un numéro de descripteur, et retire le mot. Le
+//    sh de npm sur Debian/Ubuntu est dash, qui ne lit comme descripteur qu'un
+//    seul chiffre : `12` reste un argument d'env. Avec `-u` / `--unset` (ou
+//    `-S-u`), ce `12` est le nom de la variable retirée, et env lit ensuite
+//    `-C docs` : le `.env.local` lu est celui de docs/ (prouvé par `sh -c`,
+//    dash). Au tour 2, ces écritures étaient refusées (le mot `12>&2` était
+//    pris comme argument de `-u`) : régression de la nouvelle découpe.
+// ---------------------------------------------------------------------------
+
+/** Vrai si `sh` lit `12<fichier` comme le mot `12` puis `<fichier` (dash). */
+const shKeepsMultiDigitWord = (spawnSync("sh", ["-c", "echo a 12</dev/null"], { encoding: "utf8" }).stdout ?? "") === "a 12\n";
+
+const DASH_FD_WORD = [
+  `env -u 12<package.json -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 12>&2 -C docs node ${WORD} ../scripts/x.mjs`,
+  `env --unset 10<package.json --chdir=docs node ${WORD} ../scripts/x.mjs`,
+  `env -vu 99>&2 -Cdocs node ${WORD} ../scripts/x.mjs`,
+  `env -S-u 12>&2 -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -Senv -u 12>&2 -C docs node ${WORD} ../scripts/x.mjs`,
+];
+
+describe("T206 QA tour 3 — numéro de plusieurs chiffres collé à une redirection (dash : c'est un mot)", () => {
+  const result = batch(DASH_FD_WORD);
+  it.each(DASH_FD_WORD)("« %s » → devrait être refusé (critère 1 : env -C, mot de commande env)", (commande) => {
+    const v = hooks(result().get(commande) ?? []);
+    expect(v, show(v)).toHaveLength(1);
+    expect(v[0]!.rule).toContain(OTHER_DIR);
+  });
+});
+
+/** Variantes voisines de la correction du tour 3 (commentaire de -S, redirections) : refusées. */
+const ROUND3_REFUSED: string[] = [
+  `env -S-u#y -C docs node ${WORD} ../scripts/x.mjs`,
+  `env --split-string= -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -S#x>y -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -S>x#y -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -S>x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env 2>&1 -C docs node ${WORD} ../scripts/x.mjs`,
+  `env <<EOF -C docs node ${WORD} ../scripts/x.mjs`,
+  `env <<-EOF -C docs node ${WORD} ../scripts/x.mjs`,
+  `env >&- -C docs node ${WORD} ../scripts/x.mjs`,
+  `env <&- -C docs node ${WORD} ../scripts/x.mjs`,
+  `env <x<y -C docs node ${WORD} ../scripts/x.mjs`,
+  `>x env -C docs node ${WORD} ../scripts/x.mjs`,
+  `2>x env -C docs node ${WORD} ../scripts/x.mjs`,
+  `env>x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env>x -Senv -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -Senv 2>x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -Senv>x>y -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -Senv<<x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -S-vSenv>x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -Senv -Senv>x -Cdocs node ${WORD} ../scripts/x.mjs`,
+  `env -u>x X -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 12 -C docs node ${WORD} ../scripts/x.mjs`,
+];
+
+describe("T206 QA tour 3 — variantes de -S#… et des redirections : refusées", () => {
+  const result = batch(ROUND3_REFUSED);
+  it.each(ROUND3_REFUSED)("« %s » → refusé (autre dossier)", (commande) => {
+    const v = hooks(result().get(commande) ?? []);
+    expect(v, show(v)).toHaveLength(1);
+    expect(v[0]!.rule).toContain(OTHER_DIR);
+  });
+
+  it.each([
+    ["npm --_userconfig=docs/notes.txt run b", "---userconfig"],
+    ["npm -_-_-userconfig=docs/notes.txt run b", "-----userconfig"],
+    ["npm ---_globalconfig docs/notes.txt run b", "----globalconfig"],
+  ])("« %s » → refusé (trouvé : %s)", (commande, mot) => {
+    const v = hooks(packageViolations(checkScripts({ a: commande })));
+    expect(v, show(v)).toHaveLength(1);
+    expect(v[0]!.rule).toContain(`trouvé : ${mot}`);
+  });
+});
+
+/** Non-changements de dossier (prouvés plus bas) et faux refus à éviter : acceptés. */
+const ROUND3_ACCEPTED: string[] = [
+  `env -u 1<package.json -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 2>x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -S= -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -Sx#y -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -Senv2>x -C docs node ${WORD} ../scripts/x.mjs`,
+  `echo a#b && node ${WORD} scripts/x.mjs`,
+  `node ${WORD} scripts/x.mjs 2>&1`,
+  `node ${WORD} scripts/x.mjs >log 2>&1`,
+  `env FOO=1 node ${WORD} scripts/x.mjs 2>&1`,
+  `env -u X 2>&1 node ${WORD} scripts/x.mjs`,
+  `tar -C x -xf a.tar 2>&1 && node ${WORD} scripts/x.mjs`,
+  `git -C . status >/dev/null && node ${WORD} scripts/x.mjs`,
+  `make -C docs 2>&1 && node ${WORD} scripts/x.mjs`,
+  "env -C docs node scripts/x.mjs 2>&1",
+];
+
+describe("T206 QA tour 3 — faux refus évités", () => {
+  const result = batch(ROUND3_ACCEPTED);
+  it.each(ROUND3_ACCEPTED)("« %s » → accepté", (commande) => {
+    const v = result().get(commande) ?? [];
+    expect(v, show(v)).toEqual([]);
+  });
+});
+
+describe.skipIf(!hasGnuEnv)("T206 QA tour 3 — preuves (GNU env, sh -c)", () => {
+  it.skipIf(!shKeepsMultiDigitWord).each([
+    "env -u 12<package.json -C docs node --env-file-if-exists=.env.local ../prog.mjs",
+    "env -u 12>&2 -C docs node --env-file-if-exists=.env.local ../prog.mjs",
+    "env --unset 10<package.json --chdir=docs node --env-file-if-exists=.env.local ../prog.mjs",
+    "env -vu 99>&2 -Cdocs node --env-file-if-exists=.env.local ../prog.mjs",
+    "env -S-u 12>&2 -C docs node --env-file-if-exists=.env.local ../prog.mjs",
+    "env -Senv -u 12>&2 -C docs node --env-file-if-exists=.env.local ../prog.mjs",
+  ])("(dash) « %s » charge le module de docs/.env.local", (commande) => {
+    const dir = proofDir();
+    const r = run(commande, dir);
+    expect(loaded(dir), r.tout).toBe(true);
+  });
+
+  it.each([
+    "env -S-u#y -C docs node --env-file-if-exists=.env.local ../prog.mjs",
+    "env --split-string= -C docs node --env-file-if-exists=.env.local ../prog.mjs",
+    "env -S#x>y -C docs node --env-file-if-exists=.env.local ../prog.mjs",
+    "env <<EOF -C docs node --env-file-if-exists=.env.local ../prog.mjs",
+    "env -Senv 2>x -C docs node --env-file-if-exists=.env.local ../prog.mjs",
+    "env>x -Senv -C docs node --env-file-if-exists=.env.local ../prog.mjs",
+  ])("« %s » charge le module de docs/.env.local", (commande) => {
+    const dir = proofDir();
+    const r = run(commande, dir);
+    expect(loaded(dir), r.tout).toBe(true);
+  });
+
+  it("témoins : 1<, 2>, -S=, -Sx#y, -Senv2>x ne chargent rien", () => {
+    for (const commande of [
+      "env -u 1<package.json -C docs node --env-file-if-exists=.env.local ../prog.mjs",
+      "env -u 2>x -C docs node --env-file-if-exists=.env.local ../prog.mjs",
+      "env -S= -C docs node --env-file-if-exists=.env.local ../prog.mjs",
+      "env -Sx#y -C docs node --env-file-if-exists=.env.local ../prog.mjs",
+      "env -Senv2>x -C docs node --env-file-if-exists=.env.local ../prog.mjs",
+    ]) {
+      const dir = proofDir();
+      const r = run(commande, dir);
+      expect(loaded(dir), `${commande}\n${r.tout}`).toBe(false);
+    }
+  });
+});
