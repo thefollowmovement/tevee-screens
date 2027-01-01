@@ -12,9 +12,9 @@ import { actionFailure } from "../action-failure";
 
 export type InvitationLinkReason = "expiree" | "utilisee" | "remplacee" | "inconnue";
 
-/** Ce que la page affiche d'un lien (jamais le jeton). */
+/** Ce que la page affiche d'un lien (jamais le jeton). `team` (T202) : membre de l'équipe Tevee seulement. */
 export type InvitationView =
-  | { state: "valide"; name: string; email: string; locale: Locale }
+  | { state: "valide"; name: string; email: string; locale: Locale; team?: true }
   | { state: InvitationLinkReason };
 
 export type InvitationFormState =

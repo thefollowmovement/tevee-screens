@@ -35,6 +35,7 @@ export const en: Dictionary = {
   "invitation.loading": "Checking the link…",
   "invitation.heading": "Welcome",
   "invitation.hello": "Hello {name}, choose your password to access your screens.",
+  "invitation.helloTeam": "Hello {name}, you are joining the Tevee team: choose your password to access the Tevee Screens administration.",
   "invitation.email": "Your sign-in email",
   "invitation.password": "Password",
   "invitation.passwordHelp": "At least {min} characters.",

@@ -95,7 +95,7 @@ describe("T152a — page du lien pour un membre de l'équipe Tevee", () => {
   it("lien valide → mot de passe choisi → connexion → /admin ; le lien ne sert qu'une fois", async () => {
     const { lireInvitation } = await actions();
     const m = await invitedMember();
-    expect(await lireInvitation(m.token)).toEqual({ state: "valide", name: "Nina Équipe", email: m.user.email, locale: "en" });
+    expect(await lireInvitation(m.token)).toEqual({ state: "valide", name: "Nina Équipe", email: m.user.email, locale: "en", team: true });
     expect(await accept(m.token)).toBe("/admin");
     expect((await f.handle.db.select().from(invitations).where(eq(invitations.id, m.inv.id)))[0]!.usedAt).not.toBeNull();
     expect(await lireInvitation(m.token)).toEqual({ state: "utilisee" });

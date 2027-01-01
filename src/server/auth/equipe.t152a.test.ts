@@ -222,7 +222,7 @@ describe("T152a — inviter un membre de l'équipe par e-mail", () => {
       expect(body).toContain(`${APP}/invitation#${first.token}`);
     }
     expect(logs.join("\n")).not.toContain(first.token!);
-    expect(await links.readLink(first.token)).toEqual({ state: "valide", name: "Nina", email: "nina@tevee.example.com", locale: "fr" });
+    expect(await links.readLink(first.token)).toEqual({ state: "valide", name: "Nina", email: "nina@tevee.example.com", locale: "fr", team: true });
     const accepted = await links.acceptInvitation({ token: first.token, password: PASSWORD, confirm: PASSWORD });
     expect(accepted).toEqual({ ok: true, userId: fr.user.id, email: "nina@tevee.example.com" });
     const [acceptLine] = await audit("invitation.accept");
@@ -367,9 +367,11 @@ describe("T152a — renvoyer l'invitation d'un membre", () => {
     const hash = await readPasswordHash(f.handle.db, user.id);
     expect(hash).not.toBeNull();
     expect((await runWorker()).sent).toEqual([]);
-    const [queued] = await f.handle.db.select().from(invitations).where(and(eq(invitations.userId, user.id), isNull(invitations.replacedAt)));
-    expect(queued!.emailStatus).toBe("pending");
-    expect(queued!.emailAttempts).toBe(0);
+    // T202 : create-admin a marqué remplacée l'invitation encore en file (lien chiffré effacé), jamais essayée.
+    expect(await f.handle.db.select().from(invitations).where(and(eq(invitations.userId, user.id), isNull(invitations.replacedAt)))).toEqual([]);
+    const queued = (await f.handle.db.select().from(invitations).where(eq(invitations.userId, user.id))).find((r) => r.tokenHash !== hashInvitationToken(first.token!));
+    expect(queued).toMatchObject({ emailStatus: "pending", emailAttempts: 0, linkCiphertext: null, usedAt: null });
+    expect(queued!.replacedAt).not.toBeNull();
     // L'ancien lien (déjà remplacé) et un lien encore ouvert répondent « remplacé ».
     expect(await links.readLink(first.token)).toEqual({ state: "remplacee" });
     await f.handle.db.update(invitations).set({ replacedAt: null }).where(eq(invitations.tokenHash, hashInvitationToken(first.token!)));
