@@ -998,3 +998,124 @@ describe.skipIf(!hasGnuEnv)("T206 QA tour 3 — preuves (GNU env, sh -c)", () =>
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 9. QA de T208 (après d572ff98) : numéro de flux à un seul chiffre. Les 6
+//    cas de la section 8 passent. Écritures voisines :
+//    - refusées (prouvé avec dash : le mot reste un argument d'env) : zéros en
+//      tête (`01>`, `00<`), chiffre collé après un mot (`x2>y`, `-S-u1>x`),
+//      plusieurs chiffres devant `>>`, `<>`, `>|`, `<&`, `>&`, `<<` ;
+//    - acceptées (prouvé : env ne change pas de dossier, dash et bash) : un
+//      chiffre devant `>`, `>>`, `<>`, `>|`, `<&`, `>&`, `0>`, `9>&-` ;
+//    - contournement PROUVÉ sous bash (`it` rouges) : `1&>x`. `&>` de bash ne
+//      prend jamais de numéro de flux : bash lit `1` comme un mot (reçu par
+//      env, nom de la variable retirée par `-u`), puis `&>x`. La règle lit
+//      `1&>` comme une seule redirection et retire le `1` : env -u -C docs
+//      pour elle, env -u 1 -C docs pour bash, qui change de dossier. Sous
+//      dash, `&` termine la commande (pas de changement de dossier). Bash est
+//      le sh de npm sous Fedora / RHEL / Arch, et docs/decisions.md (T208)
+//      écrit que sous bash la règle refuse en trop, « jamais acceptés à tort ».
+// ---------------------------------------------------------------------------
+
+const T208_REFUSED: string[] = [
+  `env -u 01>x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 00<package.json -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u x2>y -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -S-u1>x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env --unset 09>&2 --chdir=docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 12>>x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 12<>x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 12>|x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 12<&- -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 12>&- -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 10<<x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -Senv -u 01>x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 1 2>x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 12&>x -C docs node ${WORD} ../scripts/x.mjs`,
+];
+
+describe("T208 QA — numéro de flux : écritures voisines où env reçoit le mot → refusées", () => {
+  const result = batch(T208_REFUSED);
+  it.each(T208_REFUSED)("« %s » → refusé (autre dossier)", (commande) => {
+    const v = hooks(result().get(commande) ?? []);
+    expect(v, show(v)).toHaveLength(1);
+    expect(v[0]!.rule).toContain(OTHER_DIR);
+  });
+});
+
+const T208_BASH_AMP = [
+  `env -u 1&>x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 1&>>x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -S-u 1&>x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 2&>x --chdir=docs node ${WORD} ../scripts/x.mjs`,
+];
+
+describe("T208 QA — chiffre collé devant &> (bash : c'est un mot)", () => {
+  const result = batch(T208_BASH_AMP);
+  it.each(T208_BASH_AMP)("« %s » → devrait être refusé (critère : env -C, sh = bash)", (commande) => {
+    const v = hooks(result().get(commande) ?? []);
+    expect(v, show(v)).toHaveLength(1);
+    expect(v[0]!.rule).toContain(OTHER_DIR);
+  });
+});
+
+const T208_ACCEPTED: string[] = [
+  `env -u 0>x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 9>&- -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 1>>x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 1<>x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 1>|x -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 1<&- -C docs node ${WORD} ../scripts/x.mjs`,
+  `env -u 2>&1 -C docs node ${WORD} ../scripts/x.mjs`,
+  `node ${WORD} scripts/x.mjs 2>>log`,
+  `node ${WORD} scripts/x.mjs 9>&- 0</dev/null`,
+  `node ${WORD} scripts/x.mjs >log 2>&1`,
+  `tar -C x -xf a.tar 2>>log && node ${WORD} scripts/x.mjs`,
+  `git -C . status 1>/dev/null && node ${WORD} scripts/x.mjs`,
+  `make -C docs 2>&1 && node ${WORD} scripts/x.mjs`,
+];
+
+describe("T208 QA — numéro de flux à un chiffre : faux refus évités", () => {
+  const result = batch(T208_ACCEPTED);
+  it.each(T208_ACCEPTED)("« %s » → accepté", (commande) => {
+    const v = result().get(commande) ?? [];
+    expect(v, show(v)).toEqual([]);
+  });
+});
+
+const hasBash = spawnSync("bash", ["--version"]).status === 0;
+
+function runWith(shell: string[], commande: string, dir: string) {
+  const r = spawnSync(shell[0]!, [...shell.slice(1), "-c", commande], { cwd: dir, encoding: "utf8", env: proofEnv(), timeout: 60_000 });
+  return `${r.stdout}\n${r.stderr}`;
+}
+
+const proofCommand = (c: string) => c.replace("../scripts/x.mjs", "../prog.mjs");
+
+describe.skipIf(!hasGnuEnv)("T208 QA — preuves (GNU env, sh -c, bash --posix -c)", () => {
+  it.skipIf(!shKeepsMultiDigitWord).each(T208_REFUSED.filter((c) => !c.includes("&>")))(
+    "(dash) « %s » charge le module de docs/.env.local",
+    (commande) => {
+      const dir = proofDir();
+      const out = runWith(["sh"], proofCommand(commande), dir);
+      expect(loaded(dir), out).toBe(true);
+    },
+  );
+
+  it.skipIf(!hasBash).each(T208_BASH_AMP)("(bash --posix) « %s » charge le module de docs/.env.local", (commande) => {
+    const dir = proofDir();
+    const out = runWith(["bash", "--posix"], proofCommand(commande), dir);
+    expect(loaded(dir), out).toBe(true);
+  });
+
+  it("témoins : un chiffre devant >, >>, <>, >|, <&, >& ne change pas de dossier (sh et bash)", () => {
+    const shells: string[][] = hasBash ? [["sh"], ["bash", "--posix"]] : [["sh"]];
+    for (const shell of shells) {
+      for (const commande of T208_ACCEPTED.slice(0, 7)) {
+        const dir = proofDir();
+        const out = runWith(shell, proofCommand(commande), dir);
+        expect(loaded(dir), `${shell.join(" ")} : ${commande}\n${out}`).toBe(false);
+      }
+    }
+  });
+});
