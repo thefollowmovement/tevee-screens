@@ -83,7 +83,7 @@ describe("T160 — aucun jeton : « Ouvrez le lien reçu par e-mail », sans app
     expect(container.textContent).not.toMatch(FRENCH);
   });
 
-  it.each(["", "#", "#?utm_source=mail", "#&x", "?utm=1", "?utm=1#", "#%", "#%E0%A4%A", "#%20%20", "#%09", "#%20?utm=1", "#%0A%20"])(
+  it.each(["", "#", "#?utm_source=mail", "#&x", "?utm=1", "?utm=1#", "#%20%20", "#%09", "#%20?utm=1", "#%0A%20"])(
     "nouveau document, adresse /invitation%s : aucun appel, message « sans lien »",
     async (suffix) => {
       await open(`/invitation${suffix}`);
@@ -92,6 +92,15 @@ describe("T160 — aucun jeton : « Ouvrez le lien reçu par e-mail », sans app
       expect(address()).toBe("/invitation");
     },
   );
+
+  // T210 : règle changée — un fragment illisible (lien abîmé) donne « lien
+  // inconnu » (avant : « sans lien »), toujours sans appel au serveur.
+  it.each(["#%", "#%E0%A4%A"])("nouveau document, adresse /invitation%s : aucun appel, message « lien inconnu »", async (suffix) => {
+    await open(`/invitation${suffix}`);
+    expect(calls.read).toEqual([]);
+    expect(etat()).toBe("inconnue");
+    expect(address()).toBe("/invitation");
+  });
 
   it("ancienne forme /invitation/<jeton> : le jeton du chemin est lu (pas de message « sans lien »)", async () => {
     await open(`/invitation/${TOKEN}`, { pathToken: TOKEN });
@@ -151,6 +160,8 @@ describe("T160 — fragment fait seulement de blancs", () => {
 describe("T160 — module de production", () => {
   it("n'exporte plus de fonction réservée aux tests", async () => {
     const mod = await import("./invitation-client");
-    expect(Object.keys(mod).sort()).toEqual(["InvitationClient", "InvitationPanel"]);
+    // T210 : seule l'absence compte (un nouvel export ordinaire reste permis).
+    expect(mod).not.toHaveProperty("forgetReadTokenForTests");
+    expect(Object.keys(mod).filter((name) => name.includes("ForTests"))).toEqual([]);
   });
 });
