@@ -44,7 +44,10 @@ export async function seConnecter(_prev: ConnexionState, formData: FormData): Pr
  * Choix de la langue sur la page de connexion (T16a) : enregistré dans un
  * cookie qui ne contient que « fr » ou « en » (valeur inconnue → français).
  * Il ne sert qu'avant la connexion : une fois connecté, la langue enregistrée
- * de l'utilisateur fait foi et n'est jamais modifiée par ce cookie.
+ * de l'utilisateur fait foi et n'est jamais modifiée par ce cookie. Seule
+ * exception : la page du lien d'invitation (T159), dont le sélecteur appelle
+ * aussi cette action ; le cookie choisi sur cette page y fait foi même si
+ * quelqu'un est connecté sur ce navigateur (`src/app/invitation/screen.tsx`).
  */
 export async function choisirLangue(formData: FormData): Promise<void> {
   const locale = parseLocale(formData.get("langue"));
