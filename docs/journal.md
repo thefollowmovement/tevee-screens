@@ -2,6 +2,26 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2027-01-01 15:05 — Session automatique
+- Point de départ : T207 et T208 « En cours », avec l'accord du relecteur et de la QA. Il ne leur manquait que ma vérification complète. J'ai aussi fait **T209** (le seul ticket « À faire » prêt) pendant ce temps, puis j'ai tout vérifié en une seule fois.
+- Tickets fusionnés :
+  - **T207** (fusion 6b2200f3, 1 tour) : si le réglage de langue du navigateur est abîmé ou inconnu, la page du lien d'invitation s'affiche dans la langue de l'invitation au lieu du français. Le choix « Français » / « English » fait sur la page compte toujours.
+  - **T208, avec T206** (fusion fa02c21a) : rien ne change dans l'application. C'est le contrôle automatique des scripts de `package.json` : il refuse maintenant les changements de dossier par `env -C` à côté de `.env.local`, les options qui font lire à npm un autre fichier de réglages, les liens vers un fichier `.env…`, et il lit les redirections comme le shell de Linux (un seul chiffre devant `>`, aucun devant `&>`). T206 était bloqué après 3 tours ; sa suite T208 a eu l'accord au tour 2, et les deux entrent ensemble.
+  - **T209** (fusion 3cf5de9b, 1 tour) : rien ne change dans l'application. Le test qui rougissait parfois quand la machine était très chargée (`swagger-conformity`) attend maintenant une capture d'écran du Xibo simulé qui met 60 secondes à être prête, au lieu de 30 millisecondes. Le contrôle « capture pas encore prête » reste vérifié. La QA a ajouté un test qui rougit si quelqu'un remet un délai court. Relecteur **approuvé**, QA **validée** (12 répétitions vertes, dont sous charge ; défauts glissés exprès, tous vus).
+  - Contrôles faits par moi avant la fusion, sur la branche réunie `integ/T207-T208-T209` (develop, T207, T208 et T209) : **toute la suite verte** (1 292 fichiers, 26 170 tests, vrai ffmpeg, 101 minutes). Le test de la QA de T209, ajouté en cours de route, a été lancé à part avec l'architecture et l'hygiène : 39 fichiers verts. Lint, types et construction (`npm run build`) **verts** sur l'arbre final. L'arbre fusionné dans `develop` est identique à celui vérifié.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) Une seule vérification complète pour les trois tickets, au lieu de finir celle d'avant : c'était plus simple, et T209 ne change qu'un fichier de test.
+  - (Chef) Remarques non bloquantes : nouvelle section « T209 — reprises » du backlog. Trois autres tests ont la même fragilité sous la charge (`client.test.ts`, `requestscreenshot.t18`, et le jeton de 50 ms de `mock-xibo/server.test.ts`), et un test d'architecture est lent (15 s pour une limite de 20 s).
+  - Toujours en attente de votre décision (pas urgent) : les mêmes que dans l'entrée précédente.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. (T207) Rien côté Xibo. Dans un navigateur : ouvrez un lien d'invitation en anglais. Mettez à la main le cookie `tevee.langue` à `de` (outils du navigateur), puis rechargez la page depuis le lien de l'e-mail : la page et le sélecteur doivent être en anglais. Cliquez « Français » et rouvrez le lien : la page doit rester en français.
+  2. (T206, T208) Rien côté Xibo. Sur le serveur, si vous en avez l'occasion : lancez `ls -l /bin/sh` (on attend `dash`) et `env --version`. Dites-le si `sh` est bash ou si `env` est en version 9.5 ou plus.
+  3. (T209) Rien : seulement un test.
+  4. (T159, toujours ouvert) Confirmez que le choix de langue fait sur la page de connexion l'emporte sur la langue d'une invitation reçue plus tard sur le même navigateur. Confirmez aussi que `/invitation%2F…` ne part pas dans l'en-tête Referer dans un vrai navigateur.
+  5. (T142, toujours ouvert) Sur la base de production, `SHOW server_encoding;` doit répondre `UTF8`.
+- Prochain ticket : plus rien « En cours ». La plus ancienne section « reprises » non traitée : « T160 — reprises » (puis T161…).
+
 ## 2027-01-01 12:05 — Session automatique
 - Point de départ : deux tickets « En cours » repris en premier, comme le veut le manuel : **T207** (il ne manquait que ma vérification complète et la fusion) et **T206** (relecture et QA de son tour 2).
 - Tickets fusionnés : **aucun** cette fois. Rien n'est cassé, et les deux sujets ont maintenant l'accord du relecteur et de la QA. Il ne reste qu'à finir une vérification complète avant de fusionner (voir plus bas).
