@@ -437,6 +437,8 @@ const BABEL_FORBIDDEN = "configuration Babel interdite (ses plugins peuvent ré�
 const NESTED_NEXT_CONFIG = "next.config hors de la racine interdit (`next build dossier/` le chargerait sans contrôle)";
 const ENV_FILE =
   "fichier .env* suivi par git (ou dépôt sans git) : interdit, sauf .env.example — Next lit ces fichiers avant next.config (les .env.local ignorés par git restent permis)";
+const ENV_SYMLINK =
+  "lien symbolique vers un fichier .env* (.env, .env.local, .env.production…) suivi par git (ou dépôt sans git) : interdit, que la cible existe ou non — un script pourrait écrire par ce lien le fichier de réglages de l'exploitant, lu ensuite par --env-file-if-exists=.env.local (voir docs/decisions.md, T206)";
 /** Variables internes de Next (ex. configuration entière remplacée) ; écrit en deux morceaux pour ne pas se signaler lui-même. */
 const NEXT_PRIVATE = ["__NEXT", "PRIVATE_"].join("_");
 const NEXT_PRIVATE_RULE = `variable interne ${NEXT_PRIVATE}… interdite dans le dépôt (Next la lit à la place de next.config)`;
@@ -452,7 +454,7 @@ const ROOT_SPECIAL =
   "fichier spécial de Next à la racine (instrumentation, middleware, proxy, app/, pages/) : interdit — il remplacerait celui de src/ ; ces fichiers vivent dans src/";
 const SCRIPT_CHANGED = `script de package.json hors liste blanche (build, dev, start lancent Next) : ${HUMAN_REVIEW} (PACKAGE_SCRIPTS_WHITELIST)`;
 const SCRIPT_HOOK =
-  "NODE_OPTIONS, --require, -r, --import ou --loader dans un script de package.json : interdit (code exécuté avant Next ou les tests ; de même --test-reporter, et les fichiers de réglages --env-file, --env-file-if-exists, --experimental-config-file, --experimental-default-config-file et --userconfig, qui peuvent contenir NODE_OPTIONS ou node-options) — seules exceptions : la commande exacte de TSX_IMPORT_SCRIPTS pour worker, backup et restore (`node … --import tsx <fichier>`), le mot exact `--env-file-if-exists=.env.local` (sans autre mention de .env.local, ni cd ou pushd, dans le même script), et `-r` dans une commande qui commence par rm, cp ou grep (voir docs/decisions.md, T158)";
+  "NODE_OPTIONS, --require, -r, --import ou --loader dans un script de package.json : interdit (code exécuté avant Next ou les tests ; de même --test-reporter, et les fichiers de réglages --env-file, --env-file-if-exists, --experimental-config-file, --experimental-default-config-file et --userconfig, qui peuvent contenir NODE_OPTIONS ou node-options ; de même --globalconfig de npm et les variables npm_config_userconfig et npm_config_globalconfig, en toute casse) — seules exceptions : la commande exacte de TSX_IMPORT_SCRIPTS pour worker, backup et restore (`node … --import tsx <fichier>`), le mot exact `--env-file-if-exists=.env.local` (sans autre mention de .env.local, ni cd, pushd, env -C ou env --chdir, dans le même script), et `-r` dans une commande qui commence par rm, cp ou grep (voir docs/decisions.md, T158)";
 const SCRIPT_SHELL =
   "caractère interdit dans un script de package.json (guillemets ' \", barre oblique inverse \\, $, `, jokers * ? [ ], accolades { }, ou tout caractère hors ASCII imprimable : tabulation, retour à la ligne, espace insécable…) : npm passe la commande au shell, qui s'en sert pour recoller ou fabriquer un mot (`--im''port` devient `--import`) — écrire la commande en mots simples séparés par des espaces (voir docs/decisions.md, T110)";
 const CSS_DIRECTIVE = "@plugin / @config dans un fichier CSS : interdit (Tailwind exécute ces modules JavaScript pendant la compilation)";
@@ -858,7 +860,10 @@ export function checkBuildConfig(
       add(`${top}/`, `${top}/`, ROOT_SPECIAL);
     }
     const isEnv = /^\.env/i.test(base);
-    if (isEnv && base !== ".env.example" && (gitKnown.size === 0 || gitKnown.has(rel))) add(rel, base, ENV_FILE);
+    const versioned = gitKnown.size === 0 || gitKnown.has(rel);
+    if (isEnv && base !== ".env.example" && versioned) add(rel, base, ENV_FILE);
+    const envTarget = versioned ? envSymlinkTarget(path.join(root, rel)) : null;
+    if (envTarget !== null) add(rel, envTarget, ENV_SYMLINK);
     if (/^src\/architecture\/[^/]+\.test\.ts$/.test(rel)) continue; // les tests du verrou citent ces mots
     const text = readSmallText(path.join(root, rel));
     if (text === null) continue;
@@ -876,6 +881,28 @@ export function checkBuildConfig(
 
   violations.push(...checkPackageScripts(root));
   return violations;
+}
+
+/**
+ * Cible d'un lien symbolique dont le dernier morceau s'appelle `.env` ou
+ * commence par `.env` (T206), sans tenir compte des majuscules (macOS) : la
+ * cible écrite dans le lien, ou, si elle se résout, le vrai fichier (lien vers
+ * un lien). Que la cible existe ou non. Null pour un fichier ordinaire ou un
+ * lien vers autre chose.
+ */
+function envSymlinkTarget(abs: string): string | null {
+  let written: string;
+  try {
+    if (!fs.lstatSync(abs).isSymbolicLink()) return null;
+    written = fs.readlinkSync(abs);
+  } catch {
+    return null;
+  }
+  const real = realpath(abs);
+  for (const target of [written, real]) {
+    if (target !== null && /^\.env/i.test(path.basename(target))) return written;
+  }
+  return null;
 }
 
 /** Scripts du package.json racine : build/dev/start à l'identique, aucun crochet de chargement (sauf TSX_IMPORT_SCRIPTS, à l'identique). */
@@ -928,11 +955,21 @@ const SHELL_SPECIAL_CHAR = /['"\\$`*?[\]{}]|[^\x20-\x7e]/u;
  * `--experimental-default-config-file` (Node 22.24 : lit `node.config.json`)
  * et `--userconfig` (npm) lisent un fichier de réglages qui peut contenir
  * `NODE_OPTIONS=--import=…`, `"nodeOptions": { "import": … }` ou
- * `node-options=…` (T158). `-r` est traité à part (voir `hasForbiddenShortR`).
+ * `node-options=…` (T158) ; `--globalconfig` (npm) aussi (T206).
+ * `-r` est traité à part (voir `hasForbiddenShortR`).
  * Groupe 1 ou 2 : le nom trouvé, repris dans le message.
  */
 const LOADER_HOOK =
-  /(NODE_OPTIONS)|(?:^|[\s"'=<>|&;()])(--require|--import|--loader|--experimental-loader|--test-reporter|--env-file-if-exists|--env-file|--experimental-config-file|--experimental-default-config-file|--userconfig)(?:[\s"'=<>|&;()]|$)/;
+  /(NODE_OPTIONS)|(?:^|[\s"'=<>|&;()])(--require|--import|--loader|--experimental-loader|--test-reporter|--env-file-if-exists|--env-file|--experimental-config-file|--experimental-default-config-file|--userconfig|--globalconfig)(?:[\s"'=<>|&;()]|$)/;
+
+/**
+ * Variables d'environnement de npm qui choisissent un fichier de réglages
+ * (T206) : `npm_config_userconfig` et `npm_config_globalconfig`. npm les lit
+ * en toute casse (`NPM_CONFIG_USERCONFIG`, `Npm_Config_UserConfig`) : cherchées
+ * n'importe où, comme NODE_OPTIONS, sans tenir compte des majuscules (`-` pour
+ * le texte où `_` est lu comme `-`).
+ */
+const NPM_CONFIG_FILE_VAR = /npm[_-]config[_-](?:user|global)config/i;
 
 /**
  * Seule forme permise d'un fichier de réglages (T110, T158) : le mot exact
@@ -981,6 +1018,23 @@ const ENV_LOCAL_MENTION = /\.env\.local/i;
  */
 const CHANGE_DIR = /(?:^|[\s"'=<>|&;()])(cd|pushd)(?:[\s"'=<>|&;()]|$)/;
 
+/**
+ * Le mot `env` (ou un chemin qui finit par `/env`), mêmes bordures que les
+ * options (T206) : GNU env change de dossier avec `-C <dossier>`, `-C<dossier>`,
+ * `--chdir <dossier>`, `--chdir=<dossier>` (voir `envChangesDir`).
+ */
+const ENV_COMMAND = /(?:^|[\s"'=<>|&;()])(?:[^\s"'=<>|&;()]*\/)?env(?=[\s"'=<>|&;()]|$)/g;
+
+/**
+ * Fin des options de `env` : un séparateur du shell (`;`, `(`, `)`, `&&`,
+ * `||`, `|`, `&`). Un `&` ou un `|` collé juste après `<` ou `>`, et `&>`
+ * (bash), sont des redirections : la commande continue.
+ */
+const ENV_OPTIONS_END = /[;()]|(?<![<>])[&|](?!>)/;
+
+/** Redirection seule, dont la cible est le mot suivant (`>`, `2>`, `>>`, `<`, `>&`, `&>`, `>|`…). */
+const REDIRECT_ALONE = /^\d*(?:[<>]{1,2}|<>|[<>]&|&>{1,2}|>\|)$/;
+
 /** Ce que la règle a trouvé (`found`) et, si besoin, pourquoi c'est refusé (`why`). */
 type LoaderHook = { found: string; why?: string };
 
@@ -1000,6 +1054,8 @@ function findLoaderHook(command: string): LoaderHook | null {
   for (const text of texts) {
     const found = LOADER_HOOK.exec(text);
     if (found) return { found: found[1] ?? found[2]! };
+    const npmVar = NPM_CONFIG_FILE_VAR.exec(text);
+    if (npmVar) return { found: npmVar[0], why: "variable de npm qui choisit le fichier de réglages lu (il peut contenir node-options)" };
     if (hasForbiddenShortR(text)) {
       return REDEFINES_COMMAND.test(text)
         ? { found: "-r", why: "la commande contient PATH ou hash, qui peuvent faire lancer un autre programme que rm, cp ou grep" }
@@ -1013,6 +1069,58 @@ function findLoaderHook(command: string): LoaderHook | null {
     }
     const cd = readsEnvLocal ? CHANGE_DIR.exec(text) : null;
     if (cd) return { found: cd[1]!, why: "interdit avec --env-file-if-exists=.env.local (le fichier lu serait celui d'un autre dossier)" };
+    const envCd = readsEnvLocal ? envChangesDir(text) : null;
+    if (envCd !== null) return { found: envCd, why: "interdit avec --env-file-if-exists=.env.local (le fichier lu serait celui d'un autre dossier)" };
+  }
+  return null;
+}
+
+/**
+ * Changement de dossier par `env` (T206) : lit les options qui suivent chaque
+ * mot `env` comme GNU env (getopt, arrêt au premier mot qui n'est pas une
+ * option : `env FOO=1 tar -C x` ne change pas de dossier). Trouvé : `-C` dans
+ * un groupe d'options courtes (`-C docs`, `-Cdocs`, `-iC docs`), ou
+ * `--chdir` et ses abréviations (`--c`, `--ch`…, avec ou sans `=`). Les
+ * arguments de `-u` / `--unset` sont sautés ; celui de `-S` / `--split-string`
+ * est relu comme des options (env le découpe et le lit ainsi). Les
+ * redirections (`>log`, `2> log`) sont sautées. Rend `env <option>` ou null.
+ * `tar -C`, `git -C`, `make -C` ne sont pas concernés (pas de mot `env`).
+ */
+function envChangesDir(text: string): string | null {
+  for (const m of text.matchAll(ENV_COMMAND)) {
+    const rest = text.slice(m.index + m[0].length).split(ENV_OPTIONS_END)[0]!;
+    const words = rest.split(/[\s"']+/).filter(Boolean);
+    while (words.length > 0) {
+      const word = words.shift()!;
+      if (REDIRECT_ALONE.test(word)) {
+        words.shift();
+        continue;
+      }
+      if (/^\d*(?:[<>]|&>)/.test(word)) continue; // redirection collée à sa cible
+      if (word === "--" || !word.startsWith("-") || word === "-") break;
+      if (word.startsWith("--")) {
+        const eq = word.indexOf("=");
+        const name = eq < 0 ? word : word.slice(0, eq);
+        const value = eq < 0 ? undefined : word.slice(eq + 1);
+        const isPrefixOf = (long: string) => name.length >= 3 && long.startsWith(name);
+        if (isPrefixOf("--chdir")) return `env ${word}`;
+        if (isPrefixOf("--unset") && value === undefined) words.shift();
+        if (isPrefixOf("--split-string")) {
+          const arg = value ?? words.shift();
+          if (arg) words.unshift(arg);
+        }
+        continue;
+      }
+      for (let i = 1; i < word.length; i++) {
+        const c = word[i];
+        if (c === "C") return `env ${word}`;
+        if (c === "u" || c === "S") {
+          const arg = word.slice(i + 1) || words.shift();
+          if (c === "S" && arg) words.unshift(arg);
+          break;
+        }
+      }
+    }
   }
   return null;
 }

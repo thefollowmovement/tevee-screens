@@ -19,7 +19,9 @@
 //         ou `cd` vers un dossier où on l'a copié, ou `prebackup`) : le
 //         fichier n'est plus « celui de l'exploitant, hors du dépôt ».
 //   3. Limites écrites dans docs/decisions.md (T158) : abréviations npm
-//      (`--usercon=`), `--globalconfig`, `npm_config_userconfig` → `it.fails`.
+//      (`--usercon=`) → `it.fails`. `--globalconfig`, `npm_config_userconfig`
+//      et `NPM_CONFIG_USERCONFIG` sont refusés depuis T206 (`it`, attentes
+//      inchangées).
 //   4. Faux refus : ce que fait la règle pour `rm -rf .next`, `rm -fr`,
 //      `grep -rn`, `cd src && grep -r …` (acceptés) et `grep -r PATH src`
 //      (refusé, faux refus accepté par la décision T158).
@@ -381,14 +383,19 @@ describe("T158 QA — .env.local fabriqué par un script : preuve puis refus att
 // ---------------------------------------------------------------------------
 
 describe("T158 QA — limites connues (docs/decisions.md, T158) : npm lit d'autres fichiers de réglages", () => {
-  const LIMITS: string[] = [
-    "npm --usercon=docs/notes.txt run a",
+  const LIMITS: string[] = ["npm --usercon=docs/notes.txt run a"];
+  // Refusés depuis T206 (--globalconfig et les variables de npm) : attentes inchangées.
+  const FIXED_BY_T206: string[] = [
     "npm --globalconfig=docs/notes.txt run a",
     "npm_config_userconfig=docs/notes.txt npm run a",
     "NPM_CONFIG_USERCONFIG=docs/notes.txt npm run a",
   ];
-  const result = batch(LIMITS);
+  const result = batch([...LIMITS, ...FIXED_BY_T206]);
   it.fails.each(LIMITS)("« %s » → devrait être refusé (limite connue)", (commande) => {
+    const v = hooks(result().get(commande) ?? []);
+    expect(v, show(v)).toHaveLength(1);
+  });
+  it.each(FIXED_BY_T206)("« %s » → devrait être refusé (refusé depuis T206)", (commande) => {
     const v = hooks(result().get(commande) ?? []);
     expect(v, show(v)).toHaveLength(1);
   });

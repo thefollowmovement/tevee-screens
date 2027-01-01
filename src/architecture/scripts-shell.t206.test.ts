@@ -1,0 +1,320 @@
+// T206 — Règle des scripts de package.json (checkPackageScripts) et liens
+// symboliques (checkBuildConfig) : reprises de T158.
+//
+//   1. `env -C <d>`, `env -C<d>`, `env --chdir <d>`, `env --chdir=<d>` (GNU
+//      env) changent de dossier comme `cd` : refusés dans un script qui lit
+//      `--env-file-if-exists=.env.local`, avec les bordures habituelles
+//      (blancs, guillemets, `=`, opérateurs du shell). Seulement quand le mot
+//      de commande est `env` : `tar -C`, `git -C`, `make -C` restent acceptés.
+//      Sans le mot exact, `env -C docs node a.js` reste accepté (comme avant
+//      T206 : aucun fichier de réglages lu).
+//   2. `--globalconfig` de npm et les variables `npm_config_userconfig` /
+//      `npm_config_globalconfig` (toute casse, comme npm les lit) : refusés,
+//      le message nomme ce qui est trouvé.
+//   3. Lien symbolique versionné dont la cible s'appelle `.env*` : signalé,
+//      que la cible existe ou non. Un lien vers `README.md` ou `env.txt` ne
+//      l'est pas.
+//   4. Limite gardée (`it.fails`) : les formes à un seul tiret de npm
+//      (`-userconfig=`, `-globalconfig=`, vérifiées avec npm 10), de la même
+//      famille que les abréviations (`--usercon=`), laissées à la décision de
+//      Mehdi (point 4 de T110).
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import { builtinModules } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import vitestConfig from "../../vitest.config.mjs";
+import { checkImportBoundaries, formatViolations, type Violation } from "./import-boundaries";
+
+const REPO = path.resolve(import.meta.dirname, "../..");
+const testInclude = vitestConfig.test?.include ?? [];
+const R_HOOK = /NODE_OPTIONS, --require, -r, --import ou --loader dans un script de package\.json : interdit/;
+const ENV_SYMLINK = /lien symbolique vers un fichier \.env\*/;
+const OTHER_DIR = "interdit avec --env-file-if-exists=.env.local (le fichier lu serait celui d'un autre dossier)";
+
+const BASE: Record<string, string> = {
+  "tsconfig.json": JSON.stringify({
+    compilerOptions: {
+      target: "ES2017",
+      module: "esnext",
+      moduleResolution: "bundler",
+      allowJs: true,
+      strict: true,
+      noEmit: true,
+      resolveJsonModule: true,
+      jsx: "react-jsx",
+      paths: { "@/*": ["./src/*"] },
+    },
+  }),
+  "src/lib/inoffensif.ts": "export const x = 1;\n",
+  "README.md": "# fixture\n",
+  "env.txt": "rien\n",
+};
+
+const tempDirs: string[] = [];
+afterAll(() => {
+  for (const dir of tempDirs) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+/** Dépôt miniature (sans git) ; `extra` ajoute des fichiers ou des liens avant l'analyse. */
+function checkScripts(scripts: Record<string, unknown>, extra?: (root: string) => void): Violation[] {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "t206-"));
+  tempDirs.push(root);
+  fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "dir");
+  const files = { ...BASE, "package.json": JSON.stringify({ name: "fixture", type: "module", scripts }) };
+  for (const [rel, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), content);
+  }
+  fs.mkdirSync(path.join(root, "docs"), { recursive: true });
+  extra?.(root);
+  return checkImportBoundaries(root, { testInclude, builtinModules });
+}
+
+const show = (v: readonly Violation[]) => `\n${formatViolations(v)}\n`;
+const packageViolations = (v: readonly Violation[]) => v.filter((x) => x.file === "package.json");
+const hooks = (v: readonly Violation[]) => v.filter((x) => R_HOOK.test(x.rule));
+
+/** Une seule analyse pour tout un tableau : chaque commande devient le script `cas-N`. */
+function batch(commandes: readonly string[]): () => Map<string, Violation[]> {
+  let cache: Map<string, Violation[]> | null = null;
+  return () => {
+    if (cache === null) {
+      const scripts = Object.fromEntries(commandes.map((c, i) => [`cas-${i}`, c]));
+      const v = packageViolations(checkScripts(scripts));
+      cache = new Map(commandes.map((c, i) => [c, v.filter((x) => x.target === `scripts.cas-${i}`)]));
+    }
+    return cache;
+  };
+}
+
+const WORD = "--env-file-if-exists=.env.local";
+
+// ---------------------------------------------------------------------------
+// 1. env -C / --chdir avec le mot exact : refusés.
+// ---------------------------------------------------------------------------
+
+/** [commande, ce que le message doit nommer]. */
+const ENV_CHDIR: [string, string][] = [
+  [`env -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  [`env -Cdocs node ${WORD} ../scripts/x.mjs`, "env -Cdocs"],
+  [`env --chdir docs node ${WORD} ../scripts/x.mjs`, "env --chdir"],
+  [`env --chdir=docs node ${WORD} ../scripts/x.mjs`, "env --chdir=docs"],
+  // Bordures : guillemets, =, opérateurs du shell.
+  [`env "-C" docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  [`env '--chdir=docs' node ${WORD} ../scripts/x.mjs`, "env --chdir=docs"],
+  [`FOO=env -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  [`true && env -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  [`true&&env --chdir=docs node ${WORD} ../scripts/x.mjs`, "env --chdir=docs"],
+  [`true;env -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  [`(env -C docs node ${WORD} ../scripts/x.mjs)`, "env -C"],
+  [`true || env -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  [`node ${WORD} scripts/x.mjs && env -C docs ls`, "env -C"],
+  [`env >docs/log.txt -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  [`env 2> docs/log.txt --chdir docs node ${WORD} ../scripts/x.mjs`, "env --chdir"],
+  // Autres écritures que GNU env comprend (getopt) : groupe d'options courtes,
+  // abréviation de --chdir, options avant -C, -S relu comme des options.
+  [`env -iC docs node ${WORD} ../scripts/x.mjs`, "env -iC"],
+  [`env -i -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  [`env -u HOME -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  [`env --unset=HOME --chdir=docs node ${WORD} ../scripts/x.mjs`, "env --chdir=docs"],
+  [`env --chd=docs node ${WORD} ../scripts/x.mjs`, "env --chd=docs"],
+  [`env -S-Cdocs node ${WORD} ../scripts/x.mjs`, "env -Cdocs"],
+  // Mot de commande env atteint autrement.
+  [`/usr/bin/env -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  [`nice env -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  [`BAR=1 env -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+];
+
+describe("T206 — env -C / --chdir avec --env-file-if-exists=.env.local : refusés", () => {
+  const result = batch(ENV_CHDIR.map(([c]) => c));
+  it.each(ENV_CHDIR)("« %s » → refusé (trouvé : %s)", (commande, mot) => {
+    const v = hooks(result().get(commande) ?? []);
+    expect(v, show(v)).toHaveLength(1);
+    expect(v[0]!.rule, v[0]!.rule).toContain(OTHER_DIR);
+    expect(v[0]!.rule.endsWith(` — trouvé : ${mot}`), v[0]!.rule).toBe(true);
+  });
+});
+
+const ENV_ACCEPTED: string[] = [
+  // Pas le mot de commande env.
+  `tar -C docs -tf a.tar && node ${WORD} scripts/x.mjs`,
+  `git -C . status && node ${WORD} scripts/x.mjs`,
+  `make -C docs && node ${WORD} scripts/x.mjs`,
+  `node ${WORD} scripts/x.mjs --env -C docs`,
+  `printenv -C && node ${WORD} scripts/x.mjs`,
+  `myenv -C docs && node ${WORD} scripts/x.mjs`,
+  `./myenv -C docs && node ${WORD} scripts/x.mjs`,
+  // env sans changement de dossier : options d'env finies avant -C.
+  `env -i node ${WORD} scripts/x.mjs`,
+  `env -uC node ${WORD} scripts/x.mjs`,
+  `env FOO=1 tar -C docs -tf a.tar && node ${WORD} scripts/x.mjs`,
+  `env -- -C && node ${WORD} scripts/x.mjs`,
+  // Sans le mot exact : comportement d'avant T206 (accepté, rien n'est lu).
+  "env -C docs node a.js",
+  "env --chdir=docs node a.js",
+];
+
+describe("T206 — -C d'un autre programme, env sans -C, env -C sans le mot exact : acceptés", () => {
+  const result = batch(ENV_ACCEPTED);
+  it.each(ENV_ACCEPTED)("« %s » → accepté", (commande) => {
+    const v = result().get(commande) ?? [];
+    expect(v, show(v)).toEqual([]);
+  });
+
+  it("le vrai package.json reste accepté", () => {
+    const { scripts } = JSON.parse(fs.readFileSync(path.join(REPO, "package.json"), "utf8")) as { scripts: Record<string, string> };
+    const v = packageViolations(checkScripts(scripts));
+    expect(v, show(v)).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. --globalconfig et variables de npm : refusés.
+// ---------------------------------------------------------------------------
+
+const NPM_REFUSED: [string, string][] = [
+  ["npm --globalconfig=docs/notes.txt run a", "--globalconfig"],
+  ["npm --globalconfig docs/notes.txt run a", "--globalconfig"],
+  ["npm run a --globalconfig=docs/notes.txt", "--globalconfig"],
+  ["npx --globalconfig=docs/notes.txt vitest run", "--globalconfig"],
+  ['npm "--globalconfig=docs/notes.txt" run a', "--globalconfig"],
+  ["npm '--globalconfig' docs/notes.txt run a", "--globalconfig"],
+  ["true && npm --globalconfig=docs/notes.txt run a", "--globalconfig"],
+  ["true;npm --globalconfig=docs/notes.txt run a", "--globalconfig"],
+  ["(npm --globalconfig=docs/notes.txt run a)", "--globalconfig"],
+  ["npm --globalconfig<docs/notes.txt run a", "--globalconfig"],
+  // `_` lu comme `-` (même lecture que pour --userconfig).
+  ["npm -_globalconfig=docs/notes.txt run a", "--globalconfig"],
+  // Variables : minuscules, majuscules, casse mêlée (npm les lit toutes).
+  ["npm_config_userconfig=docs/notes.txt npm run a", "npm_config_userconfig"],
+  ["NPM_CONFIG_USERCONFIG=docs/notes.txt npm run a", "NPM_CONFIG_USERCONFIG"],
+  ["Npm_Config_UserConfig=docs/notes.txt npm run a", "Npm_Config_UserConfig"],
+  ["npm_config_globalconfig=docs/notes.txt npm run a", "npm_config_globalconfig"],
+  ["NPM_CONFIG_GLOBALCONFIG=docs/notes.txt npm run a", "NPM_CONFIG_GLOBALCONFIG"],
+  ["nPm_CoNfIg_GlObAlCoNfIg=docs/notes.txt npm run a", "nPm_CoNfIg_GlObAlCoNfIg"],
+  ["env npm_config_userconfig=docs/notes.txt npm run a", "npm_config_userconfig"],
+  ["true && NPM_CONFIG_GLOBALCONFIG=docs/notes.txt npm run a", "NPM_CONFIG_GLOBALCONFIG"],
+  ["(npm_config_globalconfig=docs/notes.txt npm run a)", "npm_config_globalconfig"],
+  ['"NPM_CONFIG_USERCONFIG=docs/notes.txt" npm run a', "NPM_CONFIG_USERCONFIG"],
+  ["export npm_config_userconfig=docs/notes.txt; npm run a", "npm_config_userconfig"],
+];
+
+describe("T206 — --globalconfig et variables npm_config_userconfig / npm_config_globalconfig : refusés", () => {
+  const result = batch(NPM_REFUSED.map(([c]) => c));
+  it.each(NPM_REFUSED)("« %s » → refusé (trouvé : %s)", (commande, mot) => {
+    const v = hooks(result().get(commande) ?? []);
+    expect(v, show(v)).toHaveLength(1);
+    expect(v[0]!.rule.endsWith(` — trouvé : ${mot}`), v[0]!.rule).toBe(true);
+  });
+
+  it("le message d'une variable dit pourquoi, et la règle nomme --globalconfig et les variables", () => {
+    const v = hooks(result().get("NPM_CONFIG_USERCONFIG=docs/notes.txt npm run a") ?? []);
+    expect(v[0]!.rule).toContain("variable de npm qui choisit le fichier de réglages lu");
+    expect(v[0]!.rule).toContain("--globalconfig de npm et les variables npm_config_userconfig et npm_config_globalconfig");
+  });
+});
+
+const NPM_ACCEPTED: string[] = [
+  "npm config get prefix",
+  "npm --global-style run a",
+  "npm_config_loglevel=silent npm run a",
+  "npm run globalconfig",
+];
+
+describe("T206 — voisins : acceptés", () => {
+  const result = batch(NPM_ACCEPTED);
+  it.each(NPM_ACCEPTED)("« %s » → accepté", (commande) => {
+    const v = result().get(commande) ?? [];
+    expect(v, show(v)).toEqual([]);
+  });
+});
+
+describe("T206 — limite gardée : formes à un seul tiret de npm (famille des abréviations, décision de Mehdi)", () => {
+  const LIMITS = ["npm -userconfig=docs/notes.txt run a", "npm -globalconfig=docs/notes.txt run a"];
+  const result = batch(LIMITS);
+  it.fails.each(LIMITS)("« %s » → devrait être refusé (limite connue, npm 10 lit ce fichier)", (commande) => {
+    const v = hooks(result().get(commande) ?? []);
+    expect(v, show(v)).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. Liens symboliques versionnés vers un fichier .env*.
+// ---------------------------------------------------------------------------
+
+const envLinks = (v: readonly Violation[], file: string) => v.filter((x) => x.file === file && ENV_SYMLINK.test(x.rule));
+
+/** [cible du lien docs/e, fichier créé avant l'analyse (ou null)]. */
+const LINKS_REPORTED: [string, string | null][] = [
+  ["../.env.local", null],
+  ["../.env.local", ".env.local"],
+  [".env", null],
+  [".env", "docs/.env"],
+  ["../.env.production", null],
+  ["../.env.production", ".env.production"],
+  ["../.ENV.LOCAL", null],
+  ["../.env.example", ".env.example"],
+  ["/tmp/ailleurs/.env.local", null],
+  ["../.env.local/", null],
+];
+
+describe("T206 — lien symbolique vers un fichier .env* : signalé, que la cible existe ou non", () => {
+  it.each(LINKS_REPORTED)("docs/e -> %s (fichier présent : %s) → signalé", (cible, present) => {
+    const v = checkScripts({}, (root) => {
+      if (present !== null) fs.writeFileSync(path.join(root, present), "APP_TIMEZONE=Europe/Paris\n");
+      fs.symlinkSync(cible, path.join(root, "docs", "e"));
+    });
+    const found = envLinks(v, "docs/e");
+    expect(found, show(v)).toHaveLength(1);
+    expect(found[0]!.target).toBe(cible);
+  });
+
+  it("lien vers un lien qui mène à .env.local : le premier est signalé aussi (vrai fichier .env.local)", () => {
+    const v = checkScripts({}, (root) => {
+      fs.writeFileSync(path.join(root, ".env.local"), "APP_TIMEZONE=Europe/Paris\n");
+      fs.symlinkSync(".env.local", path.join(root, "lien-env"));
+      fs.symlinkSync("../lien-env", path.join(root, "docs", "e"));
+    });
+    expect(envLinks(v, "docs/e"), show(v)).toHaveLength(1);
+  });
+
+  it.each([
+    ["../README.md", "README.md"],
+    ["../env.txt", "env.txt"],
+  ])("docs/e -> %s (cible présente) → rien de signalé", (cible) => {
+    const v = checkScripts({}, (root) => fs.symlinkSync(cible, path.join(root, "docs", "e")));
+    expect(v.filter((x) => x.file === "docs/e"), show(v)).toEqual([]);
+  });
+
+  it("le lien docs/e -> ../.env.local est signalé à côté du script qui écrit par lui (cas prouvé par la QA de T158)", () => {
+    const v = checkScripts({ a: `cat docs/notes.txt >docs/e && node ${WORD} scripts/x.mjs` }, (root) => {
+      fs.writeFileSync(path.join(root, ".env.local"), "APP_TIMEZONE=Europe/Paris\n");
+      fs.symlinkSync("../.env.local", path.join(root, "docs", "e"));
+    });
+    expect(envLinks(v, "docs/e"), show(v)).toHaveLength(1);
+  });
+
+  const hasGit = spawnSync("git", ["--version"]).status === 0;
+  it.skipIf(!hasGit)("avec git : un lien ignoré par git n'est pas signalé, le même lien non ignoré l'est", () => {
+    const git = (root: string) => {
+      const r = spawnSync("git", ["init", "-q"], { cwd: root, encoding: "utf8" });
+      expect(r.status, r.stderr).toBe(0);
+    };
+    const ignored = checkScripts({}, (root) => {
+      git(root);
+      fs.writeFileSync(path.join(root, ".gitignore"), "node_modules\n.env.local\ndocs/e\n");
+      fs.symlinkSync("../.env.local", path.join(root, "docs", "e"));
+      fs.symlinkSync("docs/notes.txt", path.join(root, ".env.local"));
+      fs.writeFileSync(path.join(root, "docs", "notes.txt"), "APP_TIMEZONE=Europe/Paris\n");
+    });
+    expect(ignored.filter((x) => ENV_SYMLINK.test(x.rule)), show(ignored)).toEqual([]);
+    const known = checkScripts({}, (root) => {
+      git(root);
+      fs.writeFileSync(path.join(root, ".gitignore"), "node_modules\n");
+      fs.symlinkSync("../.env.local", path.join(root, "docs", "e"));
+    });
+    expect(envLinks(known, "docs/e"), show(known)).toHaveLength(1);
+  });
+});
