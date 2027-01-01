@@ -232,7 +232,7 @@ describe("T153 QA — dans une base", () => {
   it("admin déjà en base en casse différente : retrouvé (pas de doublon), adresse remise en minuscules", async () => {
     const legacy = await insertMixedCaseAdmin();
     const result = await upsertAdmin(handle.db, { email: "  MEHDI.ADMIN@EXAMPLE.COM ", password: PASSWORD });
-    expect(result).toEqual({ userId: legacy.id, created: false, active: true });
+    expect(result).toEqual({ userId: legacy.id, created: false, active: true, previousEmail: "Mehdi.Admin@Example.com" });
     const rows = await handle.db.select().from(users);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.email).toBe("mehdi.admin@example.com");

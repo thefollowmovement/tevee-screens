@@ -7,12 +7,13 @@
 //   … --force-postgres                            → obligatoire pour une base PostgreSQL
 //
 // Lit .env.local (comme le worker). Refuse, avant de demander quoi que ce soit,
-// une base en mémoire ou absente, et une base PostgreSQL en retard (T63).
+// une base en mémoire ou absente, et une base PostgreSQL en retard (T63) ;
+// puis refuse une adresse invalide avant de demander le mot de passe (T200).
 //
 // Préférer l'invite : un mot de passe passé en argument reste dans
 // l'historique du terminal. Le mot de passe n'est jamais affiché.
 import { createInterface, type Interface } from "node:readline";
-import { checkAdminDatabase, createAdmin } from "@/server/auth/bootstrap";
+import { checkAdminDatabase, checkAdminEmail, createAdmin, describeEmailFix } from "@/server/auth/bootstrap";
 import { ValidationError } from "@/server/auth/errors";
 import { DatabaseConfigError } from "@/server/db/database-url";
 import { describeDatabaseError } from "@/server/db/migration-state";
@@ -56,6 +57,8 @@ async function main() {
   const options = { forcePostgres: process.argv.includes("--force-postgres") };
   await checkAdminDatabase(process.env.DATABASE_URL, options);
   const email = argValue("--email") ?? (await ask("E-mail de l'admin\u00a0: "));
+  // T200 : adresse refusée tout de suite, avant les questions du mot de passe.
+  const cleanEmail = checkAdminEmail(email);
   let password = argValue("--password");
   if (password === undefined) {
     password = await ask("Mot de passe (12 caractères minimum)\u00a0: ", true);
@@ -68,9 +71,10 @@ async function main() {
     options,
   );
   if (result.created) {
-    console.log(`Compte admin créé pour ${email.trim().toLowerCase()}.`);
+    console.log(`Compte admin créé pour ${cleanEmail}.`);
   } else {
-    console.log(`Le compte ${email.trim().toLowerCase()} existait déjà\u00a0: son mot de passe a été remplacé et ses sessions fermées.`);
+    console.log(`Le compte ${cleanEmail} existait déjà\u00a0: son mot de passe a été remplacé et ses sessions fermées.`);
+    if (result.previousEmail !== undefined) console.log(describeEmailFix(result.previousEmail, cleanEmail));
     if (!result.active) console.log("Attention\u00a0: ce compte est désactivé, il ne pourra pas se connecter.");
   }
 }

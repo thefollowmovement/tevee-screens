@@ -135,7 +135,7 @@ npm run build
 npm run create-admin -- --force-postgres
 ```
 
-La commande demande l'e-mail, puis le mot de passe (12 caractères au moins ; rien ne s'affiche pendant la frappe). `--force-postgres` confirme que c'est bien la vraie base. Relancée avec le même e-mail, elle remplace le mot de passe. Elle refuse une adresse avec laquelle on ne pourrait pas se connecter (accent, espace ou caractère invisible copié-collé, deux points de suite, chevrons…) et l'explique : retapez-la à la main, par exemple `prenom.nom@example.com`.
+La commande demande l'e-mail, puis le mot de passe (12 caractères au moins ; rien ne s'affiche pendant la frappe). `--force-postgres` confirme que c'est bien la vraie base. Relancée avec le même e-mail, elle remplace le mot de passe. Elle refuse une adresse avec laquelle on ne pourrait pas se connecter (accent, espace ou caractère invisible copié-collé, deux points de suite, chevrons…) et l'explique tout de suite, avant de demander le mot de passe : retapez-la à la main, par exemple `prenom.nom@example.com`. Si l'adresse d'un compte existant avait été retouchée à la main dans la base (majuscules, espaces autour), la commande retrouve ce compte, remet son adresse propre et le dit en une phrase. Si plusieurs comptes ont la même adresse à ces détails près, elle ne change rien : supprimez ou renommez l'un d'eux dans la base, puis relancez-la.
 
 Quittez ensuite l'utilisateur `tevee` :
 
