@@ -6,37 +6,7 @@ import { and, eq, ne } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { accounts, sessions, users } from "@/server/db/schema";
 import type { Executor } from "./context";
-
-/**
- * Écriture d'une empreinte (T67). L'erreur de Drizzle contient les valeurs
- * envoyées, et celle de PostgreSQL parfois la ligne refusée : elle est
- * remplacée par une erreur neutre, qui ne garde que le code, pour que
- * l'empreinte n'arrive jamais dans un journal technique.
- * T157 : sert aussi à l'invitation (empreinte du jeton, lien chiffré), avec
- * son propre `message` et `keepConstraint` : le nom de la contrainte violée
- * (jamais une valeur) est gardé, pour que `isUniqueViolation(error, nom)` ne
- * prenne pas un doublon d'invitation pour une adresse déjà prise.
- */
-export async function hidingHash<T>(
-  write: () => PromiseLike<T>,
-  options: { message?: string; keepConstraint?: boolean } = {},
-): Promise<T> {
-  try {
-    return await write();
-  } catch (error) {
-    let code: unknown;
-    let constraint: unknown;
-    for (let e: unknown = error, depth = 0; e && code === undefined && depth < 5; e = (e as { cause?: unknown }).cause, depth++) {
-      code = (e as { code?: unknown }).code;
-      constraint = (e as { constraint?: unknown }).constraint;
-    }
-    throw Object.assign(
-      new Error(options.message ?? "Enregistrement du mot de passe impossible\u00a0: erreur de la base de données."),
-      typeof code === "string" ? { code } : {},
-      options.keepConstraint && typeof code === "string" && typeof constraint === "string" ? { constraint } : {},
-    );
-  }
-}
+import { hidingDbError } from "./db-error";
 
 /**
  * Enregistre le mot de passe (déjà haché) de l'utilisateur et ferme ses
@@ -51,11 +21,11 @@ export async function storePasswordHash(
   options: { keepSessionId?: string } = {},
 ): Promise<void> {
   const where = and(eq(accounts.providerId, "credential"), eq(accounts.accountId, userId));
-  const updated = await hidingHash(() =>
+  const updated = await hidingDbError(() =>
     tx.update(accounts).set({ password: hash }).where(where).returning({ id: accounts.id }),
   );
   if (updated.length === 0) {
-    await hidingHash(() =>
+    await hidingDbError(() =>
       tx.insert(accounts).values({ userId, accountId: userId, providerId: "credential", password: hash }),
     );
   }

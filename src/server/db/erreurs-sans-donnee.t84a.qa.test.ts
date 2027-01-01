@@ -64,7 +64,13 @@ function expectClean(error: unknown): asserts error is Error {
   expect(JSON.stringify(error)).not.toMatch(LEAK);
   expect(String(error)).toMatch(/Requête à la base \([^)]+\) impossible\u00a0: /);
   // Toute propriété, cachée ou symbole, elle-même ou héritée d'une classe de Drizzle.
-  const own = Reflect.ownKeys(error as object).filter((key) => !["stack", "message", "code", "severity", "cause"].includes(String(key)));
+  // T205 : le nom de la contrainte violée est gardé avec le code, sous `constraint` : un identifiant, jamais une valeur.
+  const constraint = (error as { constraint?: unknown }).constraint;
+  if (constraint !== undefined) {
+    expect(constraint).toMatch(/^[a-z_][a-z0-9_$]{0,62}$/i);
+    expect(errorCode(error)).not.toBeNull();
+  }
+  const own = Reflect.ownKeys(error as object).filter((key) => !["stack", "message", "code", "severity", "cause", "constraint"].includes(String(key)));
   // Sans code, le nom d'origine est gardé (« RangeError ») : un nom de classe, jamais autre chose.
   expect(own).toEqual(errorCode(error) === null && error.name !== "Error" ? ["name"] : []);
   expect(error.name).toMatch(/^[A-Za-z]{0,40}Error$/);

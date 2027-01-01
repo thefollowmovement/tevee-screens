@@ -51,7 +51,8 @@ function sameForBothDrivers(open: () => Promise<DatabaseHandle>) {
   });
 
   it("valeur refusée par PostgreSQL (son détail cite la ligne) : le code reste, à la même place", async () => {
-    const codes = { cause: { code: "23505", severity: "ERROR" } };
+    // T205 : le nom de la contrainte violée (un identifiant, jamais une valeur) est gardé avec le code.
+    const codes = { cause: { code: "23505", severity: "ERROR", constraint: "users_email_lower_idx" } };
     const { db } = handle;
     const refused = await caught(() => duplicate(db));
     expectClean(refused, "Requête à la base (insert users) impossible\u00a0: 23505.", codes);

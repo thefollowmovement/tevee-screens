@@ -7,6 +7,7 @@
 // `generateMetadata`, `Promise.all`, transactions). Restent la nature de la
 // requête, nos tables, l'étiquette sûre et les codes que l'app lit pour décider.
 import "server-only";
+import { constraintOf } from "@/server/auth/db-error";
 import { safeErrorLabel, safeErrorName } from "@/server/auth/safe-log";
 import type { DatabaseHandle } from "./client";
 import { errorCode, errorField } from "./migration-state";
@@ -27,13 +28,24 @@ interface Transactional {
   transaction: Transaction;
 }
 
-/** Ce que l'app lit : `code` (« 23505 »), `severity` (« FATAL »), et ceux de la cause, à la même place. */
+/** Nom de contrainte gardé : un identifiant SQL, jamais une valeur (T205). */
+const CONSTRAINT_NAME = /^[a-z_][a-z0-9_$]{0,62}$/i;
+
+/**
+ * Ce que l'app lit : `code` (« 23505 »), `severity` (« FATAL »), et ceux de la cause, à la même place.
+ * T205 : au maillon qui a un code, aussi le nom de la contrainte violée, toujours sous `constraint`
+ * (lu sous `constraint`, PGlite, ou `constraint_name`, postgres.js), s'il a la forme d'un identifiant.
+ */
 function codesOf(error: unknown, depth = 0): object | undefined {
   if (typeof error !== "object" || error === null || depth >= 5) return undefined;
   const found: Record<string, unknown> = {};
   for (const field of ["code", "severity"]) {
     const value = errorField(error, field);
     if (typeof value === "string" && /^[A-Z0-9_]{1,40}$/.test(value)) found[field] = value;
+  }
+  if (found.code !== undefined) {
+    const constraint = constraintOf(error);
+    if (constraint !== undefined && CONSTRAINT_NAME.test(constraint)) found.constraint = constraint;
   }
   const cause = codesOf(errorField(error, "cause"), depth + 1);
   if (cause) found.cause = cause;

@@ -12,7 +12,7 @@
 // Aucune date dans ces tests : l'heure de la base suit l'horloge du test.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { asc, sql } from "drizzle-orm";
-import { auditLog, invitations, serviceState, users } from "@/server/db/schema";
+import { auditLog, emailChangeNotices, invitations, serviceState, users } from "@/server/db/schema";
 import { createAuthFixture, EMAILS, everything, type AuthFixture } from "./auth-test-helpers";
 import { createEmailChangeService } from "./email-change";
 import { localizedErrorMessage, NotFoundError, ValidationError } from "./errors";
@@ -65,12 +65,13 @@ afterEach(async () => {
   await f.close();
 });
 
-/** Tout ce qui est en base et qui pourrait changer : comptes, invitations, audit. */
+/** Tout ce qui est en base et qui pourrait changer : comptes, invitations, avis de changement d'adresse (T205), audit. */
 async function snapshot() {
   const { db } = f.handle;
   return {
     users: await db.select().from(users).orderBy(asc(users.id)),
     invitations: await db.select().from(invitations).orderBy(asc(invitations.id)),
+    emailChangeNotices: await db.select().from(emailChangeNotices).orderBy(asc(emailChangeNotices.id)),
     audit: await db.select().from(auditLog).orderBy(asc(auditLog.id)),
   };
 }
