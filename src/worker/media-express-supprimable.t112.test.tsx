@@ -176,11 +176,11 @@ describe("T112 — quelles diffusions bloquent la suppression", () => {
     const error = await refused(media.id);
     expect(error.places.map(plain)).toEqual([
       "la diffusion express du 26 novembre 2026 à 10:00 (terminée, pas encore retirée des écrans)",
-      "la diffusion express du 26 novembre 2026 à 13:00 (terminée, pas encore retirée des écrans)",
+      "la diffusion express du 26 novembre 2026 à 13:00 (arrêtée, pas encore retirée des écrans)",
     ]);
     expect(error.placesIn("en").map(plain)).toEqual([
       "express broadcast of Nov 26, 2026, 10:00 AM (finished, not yet removed from screens)",
-      "express broadcast of Nov 26, 2026, 1:00 PM (finished, not yet removed from screens)",
+      "express broadcast of Nov 26, 2026, 1:00 PM (stopped, not yet removed from screens)",
     ]);
   });
 
@@ -193,7 +193,7 @@ describe("T112 — quelles diffusions bloquent la suppression", () => {
     const cancelled = await express(media.id, "2026-11-26T12:00:00Z", "cancelled");
     await expressJob(cancelled.id, jobStatus);
     expect((await refused(media.id)).places.map(plain)).toEqual([
-      "la diffusion express du 26 novembre 2026 à 13:00 (terminée, pas encore retirée des écrans)",
+      "la diffusion express du 26 novembre 2026 à 13:00 (arrêtée, pas encore retirée des écrans)",
     ]);
   });
 

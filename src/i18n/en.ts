@@ -516,6 +516,7 @@ export const en: Dictionary = {
   "mediaError.stillUsed":
     "This file is still in use. Remove it from the screens and campaigns first, even finished campaigns, then delete it again. If it's used in an express broadcast, wait until it has finished and been removed from screens.",
   "mediaError.beingDeleted": "This file is being deleted.",
+  "mediaError.notYetRemoved": "This file hasn't been removed from screens yet: try again in a moment.",
   "mediaError.nameInvalid":
     "The file name contains a hidden character that isn't allowed: rename the file, then upload it again.",
   "mediaError.stillUploading": "This file is still being sent to your screens: try again once it's done.",
@@ -812,6 +813,7 @@ export const en: Dictionary = {
   "mediaPlace.express": "express broadcast of {date}",
   "mediaPlace.expressEnded": "express broadcast of {date} (finished, not yet removed from screens)",
   "mediaPlace.expressFailed": "express broadcast of {date} (failed, not yet removed from screens)",
+  "mediaPlace.expressCancelled": "express broadcast of {date} (stopped, not yet removed from screens)",
 
   // --- Express broadcast (T16b3) ----------------------------------------------------------
   "meta.express": "Express broadcast — Tevee Screens",

@@ -195,18 +195,24 @@ function escapeLike(text: string): string {
   return text.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
-/** Média visible dans le périmètre du contexte, sinon NotFoundError. */
+/**
+ * Média visible dans le périmètre du contexte, sinon NotFoundError.
+ * `lock: "update"` (T211) : la ligne est lue sous verrou (`FOR UPDATE`)
+ * jusqu'à la fin de la transaction ; sans option, aucun verrou.
+ */
 export async function findVisibleMedia(
   tx: Executor,
   ctx: AccessContext,
   id: string,
+  options: { lock?: "update" } = {},
 ): Promise<Media> {
   const scope = resolveScope(ctx);
   assertIdentifier(id, "média");
-  const [row] = await tx
+  const query = tx
     .select()
     .from(media)
     .where(and(eq(media.id, id), scopeCondition(scope, media.clientId)));
+  const [row] = await (options.lock === "update" ? query.for("update") : query);
   if (!row) throw new NotFoundError("média");
   return row;
 }
@@ -515,7 +521,7 @@ export function mediaRepository(db: Database) {
      * (`FOR UPDATE`), puis refusée :
      *   - tant que le média, ou sa version longue (T19a), est dans la
      *     médiathèque Xibo (`xiboMediaId` / `loopXiboMediaId` : il faut
-     *     d'abord l'y supprimer) ;
+     *     d'abord l'y supprimer ; « pas encore retiré des écrans ») ;
      *   - par le code, s'il sert à une diffusion express pas encore finie et
      *     retirée de Xibo (`expressNotRemoved`, T112 : la clé des diffusions ne
      *     retient plus le média, `ON DELETE SET NULL`) ;
@@ -524,17 +530,12 @@ export function mediaRepository(db: Database) {
      * T161 : les deux numéros Xibo sont lus sur la ligne verrouillée (avant,
      * ils l'étaient juste avant le verrou : une version longue enregistrée
      * entre les deux pouvait rester dans Xibo sans plus être connue).
+     * T211 : lecture par la garde commune (`findVisibleMedia` sous verrou) ;
+     * refus sans jargon (`mediaError.notYetRemoved`).
      */
     async delete(ctx: AccessContext, id: string): Promise<void> {
       await db.transaction(async (tx) => {
-        const scope = resolveScope(ctx);
-        assertIdentifier(id, "média");
-        const [existing] = await tx
-          .select()
-          .from(media)
-          .where(and(eq(media.id, id), scopeCondition(scope, media.clientId)))
-          .for("update");
-        if (!existing) throw new NotFoundError("média");
+        const existing = await findVisibleMedia(tx, ctx, id, { lock: "update" });
         // T112 : sous verrou, une diffusion pas encore finie et retirée de Xibo refuse
         // la suppression (n'importe quel restaurant du client ; aucun endroit nommé).
         const [live] = await tx
@@ -545,9 +546,7 @@ export function mediaRepository(db: Database) {
         if (live) throw new ValidationError({ key: "mediaError.stillUsed" });
         // T19a : sa version longue (vidéo répétée) aussi doit d'abord être retirée de Xibo.
         if (existing.xiboMediaId !== null || existing.loopXiboMediaId !== null) {
-          throw new ValidationError(
-            "Ce média est encore dans Xibo\u00a0: il doit d'abord y être supprimé.",
-          );
+          throw new ValidationError({ key: "mediaError.notYetRemoved" });
         }
         firstOrNotFound(
           await tx
