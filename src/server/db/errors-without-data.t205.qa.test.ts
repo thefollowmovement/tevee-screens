@@ -137,7 +137,7 @@ describe("QA T205 pièges — erreurs injectées sous Drizzle, remplacées par h
 
   it.each([
     ["nombre", 23505],
-    ["bigint", 1n],
+    ["bigint", BigInt(1)],
     ["booléen", true],
     ["null", null],
     ["tableau d'un nom", ["users_pkey"]],
