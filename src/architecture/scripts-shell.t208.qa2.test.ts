@@ -133,10 +133,12 @@ function bashPwd(shell: string[], commande: string): { inDocs: boolean; out: str
   fs.mkdirSync(path.join(dir, "docs"));
   const c = commande.replace(TAIL, "pwd");
   expect(c).not.toBe(commande);
+  const vars: Record<string, string> = { PATH: process.env.PATH ?? "", HOME: os.tmpdir() };
+  const env = vars as NodeJS.ProcessEnv;
   const r = spawnSync(shell[0]!, [...shell.slice(1), "-c", c], {
     cwd: dir,
     encoding: "utf8",
-    env: { PATH: process.env.PATH ?? "", HOME: os.tmpdir() },
+    env,
     timeout: 30_000,
   });
   const file = path.join(dir, "x");
