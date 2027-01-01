@@ -285,7 +285,7 @@ describe("T199 — rien ne change dans les autres cas", () => {
     );
   });
 
-  it("commerçant (fiche du client, sans `team`) : invitation expirée → mêmes phrases qu'avant T199", async () => {
+  it("commerçant (fiche du client, sans `team`) : invitation expirée → mêmes phrases qu'avant T199 (plus, depuis T201, le renvoi au bouton de la fiche)", async () => {
     await as("admin");
     const { inviterUtilisateur } = await import("../gestion-actions");
     const email = `t199-commercant-${(n += 1)}@comptoir.example.com`;
@@ -293,7 +293,7 @@ describe("T199 — rien ne change dans les autres cas", () => {
     const guest = (await userByEmail(email))!;
     await f.handle.db.update(invitations).set({ expiresAt: sql`now() - interval '1 minute'` }).where(eq(invitations.userId, guest.id));
     const result = await changed(guest.id, `t199-commercant-${(n += 1)}@comptoir.example.com`);
-    expect(emailChangeLines(result)).toEqual(["admin.emailChange.needsInvitation", "admin.emailChange.noticesQueued"]);
+    expect(emailChangeLines(result)).toEqual(["admin.emailChange.needsInvitation", "admin.emailChange.resendHint", "admin.emailChange.noticesQueued"]);
     await smtp(false);
     const off = await changed(guest.id, `t199-commercant-${(n += 1)}@comptoir.example.com`);
     expect(emailChangeLines(off)).toEqual(["admin.emailChange.needsInvitation", "admin.emailChange.needsInvitationEmailOff"]);

@@ -155,7 +155,7 @@ function MemberCard({ member: m, canSend, locale }: { member: TeamMember; canSen
           </p>
         )}
         <div className="flex flex-wrap items-start gap-2">
-          <ChangeEmailButton user={{ id: m.id, name: m.name }} own={m.self} teamMember locale={locale} />
+          <ChangeEmailButton user={{ id: m.id, name: m.name }} own={m.self} hasPassword={m.hasPassword} teamMember locale={locale} />
           {waiting && canSend && <ResendTeamInvitation user={{ id: m.id, name: m.name }} locale={locale} />}
           {m.active && m.canDeactivate && (
             <DeactivateButton

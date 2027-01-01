@@ -1,7 +1,7 @@
 // T199 (QA) — page « Équipe Tevee » : message après changement d'adresse d'un
 // membre dont l'invitation a expiré, et dates « heure de Paris ».
 // - toutes les combinaisons du message : sans `team`, exactement les phrases
-//   d'avant T199 ; avec `team`, les phrases d'équipe seulement quand il faut
+//   d'avant T199 (sauf les cas changés exprès par T201) ; avec `team`, les phrases d'équipe seulement quand il faut
 //   une nouvelle invitation (jamais « déconnectée », jamais « Nouveau mot de
 //   passe initial ») ;
 // - les textes citent les vrais libellés des boutons (FR et EN) ;
@@ -228,15 +228,24 @@ function allStates(): Changed[] {
   return out;
 }
 const label = (s: Changed) => JSON.stringify({ ...s, status: undefined, userId: undefined, name: undefined, email: undefined });
+/**
+ * Cas changés exprès par T201 (vérifiés par `adresse-email.t201.test.tsx`) : invitation
+ * à donner sur la fiche d'un client, et invitation repartie mais retenue (compte ou
+ * client désactivé). Tous les autres gardent exactement les phrases d'avant T199.
+ */
+const changedByT201 = (s: Changed, team: boolean) =>
+  !s.own && ((s.needsInvitation && !team) || (!s.needsInvitation && s.invitation !== null && (!s.active || s.clientDeactivated === true)));
 
 describe("T199 QA — message de réussite, toutes les combinaisons", () => {
   it.each(allStates().map((s) => [label(s), s] as const))("%s : sans `team` = avant T199 ; avec `team`, seule l'invitation à renvoyer change", (_l, s) => {
-    expect(emailChangeLines(s)).toEqual(linesBeforeT199(s));
-    expect(emailChangeLines(s, { team: false })).toEqual(linesBeforeT199(s));
+    if (!changedByT201(s, false)) {
+      expect(emailChangeLines(s)).toEqual(linesBeforeT199(s));
+      expect(emailChangeLines(s, { team: false })).toEqual(linesBeforeT199(s));
+    }
     const team = emailChangeLines(s, { team: true });
     const teamKeys = team.filter((k) => k.startsWith("admin.emailChange.team"));
     if (!s.needsInvitation || s.own) {
-      expect(team).toEqual(linesBeforeT199(s));
+      if (!changedByT201(s, true)) expect(team).toEqual(linesBeforeT199(s));
       return;
     }
     // Il faut une nouvelle invitation : exactement une phrase d'équipe, jamais le conseil des commerçants.

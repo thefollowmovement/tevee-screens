@@ -92,7 +92,7 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
     if (error instanceof NotFoundError) notFound();
     throw error;
   }
-  const { client, users, screens, restaurants, restaurantAccess } = detail;
+  const { client, users, screens, restaurants, restaurantAccess, usersWithPassword } = detail;
   // T32 : ce qui se passe sur ses écrans après sa désactivation / réactivation.
   // T33b : avec les liens vers la page des écrans partis à nettoyer.
   const { view: screensState, screensToCleanUp } = await loadClientScreensStateWithLinks(session.ctx, client, new Date(), {
@@ -288,12 +288,9 @@ export default async function AdminClientPage({ params, searchParams }: PageProp
                       locale={locale}
                     />
                   )}
-                  {/* T151b : pour chaque compte, même désactivé (il le reste). */}
-                  <ChangeEmailButton
-                    user={{ id: u.id, name: u.name }}
-                    resendClientId={client.active ? client.id : undefined}
-                    locale={locale}
-                  />
+                  {/* T151b : pour chaque compte, même désactivé (il le reste). T201 : le renvoi
+                      d'une invitation après le changement passe par « Renvoyer l'invitation » juste en dessous. */}
+                  <ChangeEmailButton user={{ id: u.id, name: u.name }} hasPassword={usersWithPassword.has(u.id)} locale={locale} />
                   <UserInvitations
                     clientId={client.id}
                     user={{ id: u.id, name: u.name }}
