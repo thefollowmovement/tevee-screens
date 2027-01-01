@@ -2,6 +2,28 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2027-01-01 18:05 — Session automatique
+- Point de départ : plus rien « En cours » ni « À faire » de prêt. Comme le veut le manuel, j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : « T160 — reprises » est devenue **T210**, « T161 — reprises » est devenue **T211**. Les deux ont été faits en même temps.
+- Tickets fusionnés :
+  - **T210** (fusion 0cf63cab, 1 tour) : page du lien d'invitation. Si le lien reçu est abîmé (par exemple `#%` ou des caractères cassés à la fin), la page affiche tout de suite « Lien introuvable », en français ou en anglais, sans rien demander au serveur. Avant, elle disait « Ouvrez le lien reçu par e-mail », ce qui tournait en rond : rouvrir le même lien redonnait le même message. Une page sans aucun lien garde « Ouvrez le lien reçu par e-mail ». Un bon lien ne change pas. Trois petites retouches de tests en plus (points 2 à 4 de la section). Relecteur **approuvé**, QA **validée** (111 cas de plus, 4 défauts glissés exprès, tous vus).
+  - **T211** (fusion b74eb4bf, 1 tour) : suppression d'un média. Quand une diffusion express **annulée** empêche encore de supprimer un média, le message dit maintenant « (arrêtée, pas encore retirée des écrans) » au lieu de « (terminée, … ) ». En anglais : « (stopped, not yet removed from screens) ». Un ancien message déjà enregistré reste lisible. Un refus qui contenait le mot « Xibo » a été réécrit sans jargon (« Ce média n'est pas encore retiré des écrans : réessayez dans un instant. »). En coulisses, la lecture du média avant sa suppression passe par la même garde « un client ne voit que ses médias » que partout ailleurs, au lieu d'une copie. Relecteur **approuvé** (isolation des clients vérifiée à la main), QA **validée** (38 cas de plus, dont les changements d'heure et l'isolation entre clients ; 4 défauts glissés exprès, tous vus).
+  - Contrôles faits par moi avant la fusion, sur la branche réunie `integ/T210-T211` (develop, T210 et T211) : **toute la suite verte** (1 295 fichiers, 26 211 tests, vrai ffmpeg, 61 minutes). Les deux fichiers de tests de la QA, ajoutés en cours de route, ont été lancés à part avec l'architecture et l'hygiène : 39 fichiers verts. Lint, types et construction (`npm run build`) **verts** sur l'arbre final. L'arbre fusionné dans `develop` est identique à celui vérifié.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T210 : un jeton déjà lu dans le même onglet reste prioritaire sur un lien abîmé ouvert ensuite (règle T111 « ne jamais oublier un jeton lu »). Écrit dans `docs/decisions.md` (section T160, ligne T210).
+  - (Chef) Points laissés de côté : T160 points 5 et 6 (cas improbables ou hors du critère d'origine), T161 point 5 (vraie concurrence, vérifiable seulement sur PostgreSQL).
+  - (Chef) Remarques non bloquantes : nouvelles sections « T210 — reprises » et « T211 — reprises » du backlog.
+  - **Nouvelle question pour vous** (pas urgent, section « T211 — reprises ») : en français, la liste des diffusions dit « Annulée », et le refus de suppression d'un média dit maintenant « arrêtée ». Voulez-vous un seul mot partout ? (En anglais, c'est déjà « Stopped » partout.)
+  - Toujours en attente de votre décision (pas urgent) : les mêmes que dans les entrées précédentes (client réactivé pendant une publication, vrai `next.config`, `--locale`/`--lc-ctype`, plafond d'essais pour un retrait de diffusion express, T30b, « dernière connexion », liste blanche des scripts de `package.json`, texte « Corrigez le point signalé plus haut », deux lectures de `tsx` dans `src/architecture`).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. (T211) Créez une diffusion express avec un visuel, arrêtez-la avant son début, puis essayez tout de suite de supprimer ce visuel dans la médiathèque. Le refus doit dire « (arrêtée, pas encore retirée des écrans) » (en anglais : « (stopped, not yet removed from screens) »). Une fois la diffusion retirée des écrans (quelques minutes), la suppression doit passer.
+  2. (T210) Rien côté Xibo. Dans un navigateur : ouvrez l'adresse de l'application suivie de `/invitation#%`, puis `/invitation#%C3%28`. La page doit afficher « Lien introuvable » et l'adresse doit redevenir `/invitation`. Cliquez « English » : « Link not found ». Rechargez l'onglet (F5) : « Ouvrez le lien reçu par e-mail ».
+  3. (T210) Si vous en avez l'occasion : envoyez-vous une invitation vers une ou deux messageries (Gmail, Outlook…) et ouvrez le lien depuis chacune. Le formulaire doit s'afficher normalement (le lien ne doit pas arriver abîmé).
+  4. (T206, T208, toujours ouvert) Sur le serveur : `ls -l /bin/sh` (on attend `dash`) et `env --version`. Dites-le si `sh` est bash ou si `env` est en version 9.5 ou plus.
+  5. (T159, toujours ouvert) Confirmez que le choix de langue fait sur la page de connexion l'emporte sur la langue d'une invitation reçue plus tard sur le même navigateur, et que `/invitation%2F…` ne part pas dans l'en-tête Referer dans un vrai navigateur.
+  6. (T142, toujours ouvert) Sur la base de production, `SHOW server_encoding;` doit répondre `UTF8`.
+- Prochain ticket : plus rien « En cours ». La plus ancienne section « reprises » non traitée : « T162 — reprises » (son premier point attend votre décision ; les trois autres sont à vérifier), puis « T163 — reprises ».
+
 ## 2027-01-01 15:05 — Session automatique
 - Point de départ : T207 et T208 « En cours », avec l'accord du relecteur et de la QA. Il ne leur manquait que ma vérification complète. J'ai aussi fait **T209** (le seul ticket « À faire » prêt) pendant ce temps, puis j'ai tout vérifié en une seule fois.
 - Tickets fusionnés :
