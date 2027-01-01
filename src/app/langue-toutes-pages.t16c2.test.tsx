@@ -1398,6 +1398,13 @@ describe("T16c2 : personne réglée en anglais — aucune trace de français", (
       ["invitation connexion impossible", "invitation.signInFailed"],
     ] as const)
       expect(shown(name), name).toContain(en[key]);
+    // T210 : le titre « sans lien » est aussi un morceau de son texte ; le
+    // `<h1>` lui-même est donc comparé (un seul, texte exact).
+    const noLinkHtml = rendered.find((r) => r.name === "invitation sans lien")!
+      .page.html;
+    expect(
+      [...noLinkHtml.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/g)].map((m) => m[1]),
+    ).toEqual([en["invitation.noLink.title"]]);
     expect(shown("invitation mot de passe trop court")).toContain(
       en["error.password.tooShort"].replace("{min}", "12"),
     );

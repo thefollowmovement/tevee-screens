@@ -58,10 +58,17 @@ describe("T107b2 QA — jeton lu dans le fragment #", () => {
   });
 
   // T160 : plus d'appel avec un jeton vide ; message « rouvrez le lien » (avant : « lien inconnu »).
-  it.each(["", "#", "#%E0%A4%A", "#%"])("fragment %j vide ou illisible : rien envoyé au serveur, message « sans lien », pas de plantage", async (hash) => {
+  it.each(["", "#"])("fragment %j vide : rien envoyé au serveur, message « sans lien », pas de plantage", async (hash) => {
     await open(hash);
     expect(calls.read).toEqual([]);
     expect(screen.getByText(translate("fr", "invitation.noLink.title"))).toBeTruthy();
+  });
+
+  // T210 : fragment illisible (lien abîmé) : toujours rien envoyé, mais message « lien inconnu » (avant : « sans lien »).
+  it.each(["#%E0%A4%A", "#%"])("fragment %j illisible : rien envoyé au serveur, message « lien inconnu », pas de plantage", async (hash) => {
+    await open(hash);
+    expect(calls.read).toEqual([]);
+    expect(screen.getByText(translate("fr", "invitation.unknown.title"))).toBeTruthy();
   });
 
   it("ancienne forme /invitation/<jeton> : le jeton du chemin passe avant le fragment", async () => {
