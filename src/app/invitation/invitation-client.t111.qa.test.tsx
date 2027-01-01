@@ -91,14 +91,20 @@ describe("T111 QA — fragments bizarres : ce qui est envoyé au serveur", () =>
     ["#?", ""],
     ["#", ""],
     ["", ""],
-    // Encodage illisible : vide, pas d'erreur.
-    [`#${TOKEN}%E0%A4%A`, ""],
-    ["#%", ""],
   ])("fragment %j → %j (vide : aucun appel au serveur, page « sans lien », T160)", async (hash, expected) => {
     calls.result = expected === TOKEN ? VALID_FR : { state: "inconnue" };
     await open(`/invitation${hash}`);
     expect(calls.read).toEqual(expected === "" ? [] : [expected]);
     expect(document.querySelector("[data-etat]")?.getAttribute("data-etat")).toBe(expected === "" ? "sans_lien" : "valide");
+    expect(address()).toBe("/invitation");
+  });
+
+  // T210 : règle changée — encodage illisible : aucun appel non plus, mais
+  // page « lien inconnu » (avant : « sans lien »), pas d'erreur.
+  it.each([`#${TOKEN}%E0%A4%A`, "#%"])("fragment illisible %j : aucun appel au serveur, page « lien inconnu »", async (hash) => {
+    await open(`/invitation${hash}`);
+    expect(calls.read).toEqual([]);
+    expect(document.querySelector("[data-etat]")?.getAttribute("data-etat")).toBe("inconnue");
     expect(address()).toBe("/invitation");
   });
 

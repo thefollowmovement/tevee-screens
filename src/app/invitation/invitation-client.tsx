@@ -20,21 +20,22 @@ const inputClass =
   "min-h-12 w-full rounded-xl border border-prune/25 bg-white px-4 text-base text-prune-noir placeholder:text-prune/45 focus:border-prune focus:outline-2 focus:outline-offset-1 focus:outline-rose";
 
 /**
- * Jeton du fragment `#` (vide s'il manque, s'il est illisible ou s'il n'est
- * fait que de blancs, T160). Ce qu'un outil de suivi colle APRÈS le jeton
- * (`?…` ou `&…`, T111) est ignoré : un jeton n'a jamais ces caractères. Un
- * jeton non vide n'est pas retouché, blancs compris (un jeton modifié reste
+ * Lecture du fragment `#` : un jeton, rien (fragment vide ou fait seulement de
+ * blancs, T160), ou un lien abîmé (fragment non vide que `decodeURIComponent`
+ * refuse : `#%`, encodage cassé, T210). Ce qu'un outil de suivi colle APRÈS le
+ * jeton (`?…` ou `&…`, T111) est ignoré : un jeton n'a jamais ces caractères.
+ * Un jeton non vide n'est pas retouché, blancs compris (un jeton modifié reste
  * « inconnu » pour le serveur).
  */
-function tokenFromHash(hash: string): string {
+function readHash(hash: string): { token: string } | "vide" | "illisible" {
   const raw = hash.replace(/^#/, "").split(/[?&]/, 1)[0] ?? "";
   let token: string;
   try {
     token = decodeURIComponent(raw);
   } catch {
-    return "";
+    return "illisible";
   }
-  return token.trim() === "" ? "" : token;
+  return token.trim() === "" ? "vide" : { token };
 }
 
 /**
@@ -49,6 +50,12 @@ function tokenFromHash(hash: string): string {
  * remplacée par une chaîne vide.
  */
 let lastReadToken = "";
+/**
+ * Lien abîmé lu dans ce document (T210) : gardé pour la même raison (mode
+ * strict, page remontée après l'effacement de l'adresse). Ne sert que si aucun
+ * jeton n'a jamais été lu dans ce document.
+ */
+let unreadableRead = false;
 
 export function InvitationClient({
   locale,
@@ -75,9 +82,11 @@ export function InvitationClient({
     // Chemin, puis fragment, puis jeton déjà lu dans ce document (le mode
     // strict de React relance l'effet sur une adresse déjà effacée ; une
     // action peut remonter la page sur `/invitation`).
-    const read = pathToken || tokenFromHash(window.location.hash) || lastReadToken;
+    const fromHash = readHash(window.location.hash);
+    const read = pathToken || (typeof fromHash === "object" ? fromHash.token : "") || lastReadToken;
     // Vide seulement si `lastReadToken` l'était déjà : jamais d'oubli d'un jeton lu.
     lastReadToken = read;
+    if (fromHash === "illisible") unreadableRead = true;
     // T111 : le jeton ne reste ni dans la barre d'adresse (partage d'écran) ni
     // dans l'historique, ancienne forme `/invitation/<jeton>` comprise. Il reste
     // en mémoire (état de la page) pour l'envoi du formulaire. Si le navigateur
@@ -91,7 +100,11 @@ export function InvitationClient({
     let alive = true;
     // T160 : aucun jeton (page rechargée après l'effacement de l'adresse) →
     // « rouvrez le lien reçu par e-mail », sans demander l'état au serveur.
-    const loading: Promise<InvitationDisplay> = read ? lireInvitation(read) : Promise.resolve({ state: "sans_lien" });
+    // T210 : lien abîmé (fragment illisible) et aucun jeton lu → « lien
+    // inconnu », comme le refus du serveur, sans l'interroger.
+    const loading: Promise<InvitationDisplay> = read
+      ? lireInvitation(read)
+      : Promise.resolve(unreadableRead ? { state: "inconnue" } : { state: "sans_lien" });
     loading.then(
       (v) => alive && setLoaded({ token: read, view: v }),
       () => alive && setLoaded({ token: read, view: { state: "indisponible" } }),

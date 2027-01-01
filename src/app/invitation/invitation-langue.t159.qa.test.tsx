@@ -330,6 +330,9 @@ describe("T159 QA — page complète", () => {
     await flush();
     expect(pressedIn(before.container)).toEqual(["en"]);
     before.unmount();
+    // `newDocument()` ne prouve pas ici la remise à zéro : le fragment qui suit
+    // redonne le même jeton, la page l'aurait donc lu de toute façon. Il sert
+    // seulement à repartir d'un module neuf (T210).
     await newDocument();
     // Le clic sur « English » pose le cookie « en » ; la page est recalculée.
     calls.cookie = "en";

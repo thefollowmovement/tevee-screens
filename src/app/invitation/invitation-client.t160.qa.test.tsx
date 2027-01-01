@@ -81,8 +81,8 @@ afterEach(() => {
 });
 
 describe("T160 QA — fragments, nouveau document", () => {
-  it.each(["#", "#%", "#%%", "#%2", "#%ZZ", "#%20", "#%20%20%20", "#%09%0A%0D", "#%C2%A0", "#%E2%80%83", "#%EF%BB%BF", "#%E3%80%80", "#%20%20?abc=1", "#%20&x=1", "#?%20", "#&"])(
-    "/invitation%s : vide ou illisible → « sans lien », aucun appel",
+  it.each(["#", "#%20", "#%20%20%20", "#%09%0A%0D", "#%C2%A0", "#%E2%80%83", "#%EF%BB%BF", "#%E3%80%80", "#%20%20?abc=1", "#%20&x=1", "#?%20", "#&"])(
+    "/invitation%s : vide → « sans lien », aucun appel",
     async (hash) => {
       for (const strict of [false, true]) {
         await newDocument();
@@ -95,6 +95,20 @@ describe("T160 QA — fragments, nouveau document", () => {
       }
     },
   );
+
+  // T210 : règle changée — illisible (lien abîmé) → « lien inconnu » (avant :
+  // « sans lien »), toujours sans appel au serveur.
+  it.each(["#%", "#%%", "#%2", "#%ZZ"])("/invitation%s : illisible → « lien inconnu », aucun appel", async (hash) => {
+    for (const strict of [false, true]) {
+      await newDocument();
+      await open(`/invitation${hash}`, { strict });
+      expect(calls.read, `${hash} strict ${strict}`).toEqual([]);
+      expect(etat(), `${hash} strict ${strict}`).toBe("inconnue");
+      expect(hidden()).toBeUndefined();
+      expect(document.querySelector("form")).toBeNull();
+      expect(address()).toBe("/invitation");
+    }
+  });
 
   it.each([
     ["#%20abc", " abc"],
