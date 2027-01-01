@@ -10,7 +10,7 @@
 import "server-only";
 import { endsWithText, startsWithText, TextMap, translate, translateRef, type Locale, type MessageKey } from "@/i18n";
 import { AccessDeniedError, ValidationError, type AccessContext, type Job, type Media } from "@/server/auth";
-import { MEDIA_IN_USE_ENDING } from "./delete";
+import { MEDIA_IN_USE_ENDING, STILL_USED_PREFIX } from "./delete";
 import { MOV_NEEDS_CONVERSION, SERVER_FULL_VIDEO, SERVER_PROCESSING_ERROR } from "./formats";
 import { assertMediaId, defaultMediaDeps, type MediaServiceDeps } from "./import";
 import { lstat } from "node:fs/promises";
@@ -104,9 +104,6 @@ const FORMER_TEXTS = new TextMap<MessageKey>([
     "mediaError.movNeedsConversion",
   ],
 ]);
-
-/** Début du refus « média encore utilisé » (`mediaInUseText`, src/server/media/delete.ts). */
-const STILL_USED_PREFIX = "Ce média est encore utilisé\u00a0: ";
 
 /**
  * Messages lisibles dont la suite varie (durée, liste d'endroits en français),

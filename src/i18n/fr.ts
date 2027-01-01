@@ -546,6 +546,7 @@ export const fr = {
   "mediaError.stillUsed":
     "Ce média est encore utilisé. Retirez-le d'abord des écrans et des campagnes, même terminées, puis supprimez-le de nouveau. S'il sert à une diffusion express, attendez qu'elle soit terminée et retirée des écrans.",
   "mediaError.beingDeleted": "Ce média est en cours de suppression.",
+  "mediaError.notYetRemoved": "Ce média n'est pas encore retiré des écrans\u00a0: réessayez dans un instant.",
   "mediaError.nameInvalid":
     "Le nom du média contient un caractère invisible non accepté\u00a0: renommez le fichier, puis importez-le de nouveau.",
   "mediaError.stillUploading": "Ce média est en cours d'envoi vers vos écrans\u00a0: réessayez quand l'envoi sera terminé.",
@@ -851,6 +852,7 @@ export const fr = {
   "mediaPlace.express": "la diffusion express du {date}",
   "mediaPlace.expressEnded": "la diffusion express du {date} (terminée, pas encore retirée des écrans)",
   "mediaPlace.expressFailed": "la diffusion express du {date} (en échec, pas encore retirée des écrans)",
+  "mediaPlace.expressCancelled": "la diffusion express du {date} (arrêtée, pas encore retirée des écrans)",
 
   // --- Diffusion express (T16b3) ------------------------------------------------------
   "meta.express": "Diffusion express — Tevee Screens",

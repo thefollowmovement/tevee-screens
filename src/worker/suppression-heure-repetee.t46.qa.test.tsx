@@ -148,14 +148,14 @@ describe("QA T46 — suppression refusée pendant l'heure répétée", () => {
     expect((fr as { places: string[] }).places.map(plain)).toEqual([
       "La diffusion express du 25 octobre 2026 à 02:30 (heure d'été) (terminée, pas encore retirée des écrans)",
       "La diffusion express du 25 octobre 2026 à 02:30 (heure d'hiver)",
-      "La diffusion express du 25 octobre 2026 à 03:30 (terminée, pas encore retirée des écrans)",
+      "La diffusion express du 25 octobre 2026 à 03:30 (arrêtée, pas encore retirée des écrans)",
     ]);
     const en = await remove("a", "en", media.id);
     expect(en).toMatchObject({ status: "error", message: translate("en", "mediaActions.inUse") });
     expect((en as { places: string[] }).places.map(plain)).toEqual([
       "Express broadcast of Oct 25, 2026, 2:30 AM (summer time) (finished, not yet removed from screens)",
       "Express broadcast of Oct 25, 2026, 2:30 AM (winter time)",
-      "Express broadcast of Oct 25, 2026, 3:30 AM (finished, not yet removed from screens)",
+      "Express broadcast of Oct 25, 2026, 3:30 AM (stopped, not yet removed from screens)",
     ]);
     // Rien n'a été demandé ni écrit.
     expect(await deleteJob(media.id)).toBeUndefined();

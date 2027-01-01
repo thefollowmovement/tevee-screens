@@ -187,14 +187,14 @@ describe("QA T161 (3) — libellé « en échec » : heure de Paris et changemen
       "la diffusion express du 10 janvier 2027 à 18:00",
       "la diffusion express du 29 décembre 2026 à 09:00",
       "la diffusion express du 26 novembre 2026 à 10:00 (terminée, pas encore retirée des écrans)",
-      "la diffusion express du 26 novembre 2026 à 13:00 (terminée, pas encore retirée des écrans)",
+      "la diffusion express du 26 novembre 2026 à 13:00 (arrêtée, pas encore retirée des écrans)",
       `la diffusion express du 26 novembre 2026 à 16:00 ${FAILED_FR}`,
     ]);
     expect(error.placesIn("en").map(plain)).toEqual([
       "express broadcast of Jan 10, 2027, 6:00 PM",
       "express broadcast of Dec 29, 2026, 9:00 AM",
       "express broadcast of Nov 26, 2026, 10:00 AM (finished, not yet removed from screens)",
-      "express broadcast of Nov 26, 2026, 1:00 PM (finished, not yet removed from screens)",
+      "express broadcast of Nov 26, 2026, 1:00 PM (stopped, not yet removed from screens)",
       `express broadcast of Nov 26, 2026, 4:00 PM ${FAILED_EN}`,
     ]);
     expect(error.message.endsWith(NOW_END)).toBe(true);

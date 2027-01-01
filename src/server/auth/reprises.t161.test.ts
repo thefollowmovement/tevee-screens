@@ -262,7 +262,7 @@ describe("T161 : data.media.delete lit les numéros Xibo sous le verrou", () => 
   it("version longue déjà enregistrée : refus, ligne intacte", async () => {
     const id = await newVideo();
     expect(await saveLoop(f.handle.db, id)).toBe(true);
-    await expect(f.data.media.delete(f.ctx.a, id)).rejects.toThrow("Ce média est encore dans Xibo\u00a0: il doit d'abord y être supprimé.");
+    await expect(f.data.media.delete(f.ctx.a, id)).rejects.toThrow("Ce média n'est pas encore retiré des écrans\u00a0: réessayez dans un instant.");
     const [row] = await f.handle.db.select().from(media).where(eq(media.id, id));
     expect(row?.loopXiboMediaId).toBe(4_242);
   });

@@ -80,13 +80,14 @@ export function describeUsageIn(locale: Locale, usage: MediaUsage): string {
 
 /**
  * Libellé d'une diffusion express qui bloque encore la suppression : en cours
- * ou à venir (sans précision) ; « en échec » (jamais lancée, T161) ; terminée
- * ou annulée. Les deux dernières ne bloquent que tant qu'elles ne sont pas
- * retirées des écrans (T112).
+ * ou à venir (sans précision) ; « en échec » (jamais lancée, T161) ;
+ * « terminée » ; « arrêtée » (annulée, T211). Les trois dernières ne bloquent
+ * que tant qu'elles ne sont pas retirées des écrans (T112).
  */
 function expressPlaceKey(status: string) {
   if (status === "failed") return "mediaPlace.expressFailed" as const;
-  if (status === "ended" || status === "cancelled") return "mediaPlace.expressEnded" as const;
+  if (status === "ended") return "mediaPlace.expressEnded" as const;
+  if (status === "cancelled") return "mediaPlace.expressCancelled" as const;
   return "mediaPlace.express" as const;
 }
 
@@ -99,16 +100,21 @@ export const MEDIA_IN_USE_ENDING =
   ". Retirez-le d'abord des écrans et des campagnes, même terminées\u00a0; s'il sert à une diffusion express, attendez qu'elle soit terminée et retirée des écrans.";
 
 /**
+ * Début du refus français « média encore utilisé », reconnu par `library.ts`
+ * (anciens refus enregistrés en base, autre langue) : ne pas le changer.
+ */
+export const STILL_USED_PREFIX = "Ce média est encore utilisé\u00a0: ";
+
+/**
  * Refus français avec la liste des endroits (erreur et tâche `delete_media` en
- * échec). Le début « Ce média est encore utilisé : » est reconnu par
- * `library.ts` : ne pas le changer. Une diffusion express ne bloque que tant
- * qu'elle n'est pas finie et retirée des écrans (T112, décision de Mehdi du
+ * échec), qui commence par `STILL_USED_PREFIX`. Une diffusion express ne
+ * bloque que tant qu'elle n'est pas finie et retirée des écrans (T112, décision de Mehdi du
  * 2026-12-25, `findMediaUsage`) : on ne conseille pas de l'en retirer, mais
  * d'attendre (T39). Une campagne terminée bloque toujours, mais on peut la
  * modifier ou la supprimer (T40).
  */
 export function mediaInUseText(usage: readonly MediaUsage[]): string {
-  return `Ce média est encore utilisé\u00a0: ${usage.map(describeUsage).join(", ")}${MEDIA_IN_USE_ENDING}`;
+  return `${STILL_USED_PREFIX}${usage.map(describeUsage).join(", ")}${MEDIA_IN_USE_ENDING}`;
 }
 
 /** Violation d'un index unique (code PostgreSQL 23505), y compris enveloppée par Drizzle. */

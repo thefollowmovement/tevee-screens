@@ -419,7 +419,8 @@ describe("QA T16b2 : noms saisis jamais traduits ni abîmés", () => {
     expect(plain(first)).toBe("express broadcast of Oct 25, 2026, 2:30 AM (summer time) (finished, not yet removed from screens)");
     expect(plain(second)).toBe("express broadcast of Oct 25, 2026, 2:30 AM (winter time)");
     // T161 : une diffusion « en échec » (jamais lancée) n'est plus dite « finished ».
-    for (const [status, state] of [["cancelled", "finished"], ["failed", "failed"]] as const) {
+    // T211 : une diffusion annulée est dite « stopped ».
+    for (const [status, state] of [["cancelled", "stopped"], ["failed", "failed"]] as const) {
       expect(
         describeUsageIn("en", { kind: "express", id: "e", startsAt: new Date("2026-03-29T01:00:00Z"), endsAt: new Date(), status }),
       ).toMatch(new RegExp(`Mar 29, 2026, 3:00\\sAM \\(${state}, not yet removed from screens\\)$`));
