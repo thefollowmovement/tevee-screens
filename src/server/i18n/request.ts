@@ -4,6 +4,10 @@
 // l'utilisateur (colonne `users.locale`, relue avec la session), y compris
 // pour un admin qui a ouvert l'espace d'un client (il garde SA langue) ;
 // pas connecté → le cookie de langue de la page de connexion ; sinon français.
+// Exception, hors de cette fonction : sur la page du lien d'invitation (T159,
+// `src/app/invitation/screen.tsx`), le cookie choisi sur la page fait foi même
+// si quelqu'un est connecté ; sans cookie lisible, cette page prend ensuite la
+// langue de l'invitation. Cette fonction, elle, ne change pas.
 import "server-only";
 import { cookies } from "next/headers";
 import { cache } from "react";

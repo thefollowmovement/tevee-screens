@@ -13,8 +13,7 @@
 // - sans action de langue : pas d'en-tête (tests de la partie lien seule) ;
 // - rendu serveur de l'ancienne forme `/invitation/<jeton>` : un seul sélecteur ;
 // - page rendue pour une personne déjà connectée sur ce navigateur, avec un
-//   cookie de langue (choix fait sur la page) : le choix doit faire foi
-//   (échoue : la langue enregistrée de la personne connectée l'emporte).
+//   cookie de langue (choix fait sur la page) : le choix doit faire foi.
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
