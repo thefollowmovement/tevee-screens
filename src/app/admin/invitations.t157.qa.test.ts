@@ -23,7 +23,7 @@ import { createEmailChangeService } from "@/server/auth/email-change";
 import { AccessDeniedError, NotFoundError, ValidationError } from "@/server/auth/errors";
 import { hashInvitationToken } from "@/server/auth/invitation-token";
 import { createInvitationService } from "@/server/auth/invitations";
-import { hidingHash } from "@/server/auth/password-storage";
+import { hidingDbError } from "@/server/auth/db-error";
 import { createTeamService } from "@/server/auth/team";
 import { auditLog, invitations, serviceState, sessions, users } from "@/server/db/schema";
 import type { TeamMemberFormState, TeamResendState } from "./equipe/actions";
@@ -178,14 +178,14 @@ function expectNeutral(error: Error, code: string | undefined, constraint?: stri
   expectNoSecret(error);
 }
 
-// --- hidingHash seul : formes d'erreur inhabituelles -------------------------
+// --- hidingDbError seul : formes d'erreur inhabituelles -------------------------
 
-describe("T157 QA : hidingHash face à des erreurs inhabituelles", () => {
+describe("T157 QA : hidingDbError face à des erreurs inhabituelles", () => {
   const OPTIONS = { message: INVITATION_WRITE_FAILED, keepConstraint: true };
-  const thrown = (value: unknown) => failure(hidingHash(() => Promise.reject(value), OPTIONS));
+  const thrown = (value: unknown) => failure(hidingDbError(() => Promise.reject(value), OPTIONS));
 
   it("écriture réussie : la valeur est rendue telle quelle", async () => {
-    expect(await hidingHash(() => Promise.resolve({ ok: 1 }), OPTIONS)).toEqual({ ok: 1 });
+    expect(await hidingDbError(() => Promise.resolve({ ok: 1 }), OPTIONS)).toEqual({ ok: 1 });
   });
 
   it("erreur sans aucun code (message et détail avec un secret) : neutre, ni code, ni contrainte, ni cause", async () => {
@@ -203,7 +203,8 @@ describe("T157 QA : hidingHash face à des erreurs inhabituelles", () => {
     expectNeutral(error, "23514");
   });
 
-  it("forme du pilote de la production (postgres.js : `constraint_name`) : code gardé, aucune valeur recopiée", async () => {
+  // T205 : la contrainte de la forme postgres.js est maintenant gardée, sous le nom `constraint` (avant : perdue).
+  it("forme du pilote de la production (postgres.js : `constraint_name`) : code et contrainte gardés (sous `constraint`), aucune valeur recopiée", async () => {
     const pgError = Object.assign(new Error(`duplicate key ${MARKER}`), {
       code: "23514",
       constraint_name: "invitations_role_client_check",
@@ -211,7 +212,7 @@ describe("T157 QA : hidingHash face à des erreurs inhabituelles", () => {
       table_name: "invitations",
     });
     const error = await thrown(new Error(`Failed query: insert into "invitations" params: ${MARKER}`, { cause: pgError }));
-    expectNeutral(error, "23514");
+    expectNeutral(error, "23514", "invitations_role_client_check");
     expect("constraint_name" in error).toBe(false);
   });
 
@@ -248,7 +249,7 @@ describe("T157 QA : hidingHash face à des erreurs inhabituelles", () => {
 
   it("erreur levée tout de suite (sans promesse) par l'écriture : neutre aussi", async () => {
     const error = await failure(
-      hidingHash(() => {
+      hidingDbError(() => {
         throw Object.assign(new Error(MARKER), { code: "08006" });
       }, OPTIONS),
     );
@@ -257,7 +258,7 @@ describe("T157 QA : hidingHash face à des erreurs inhabituelles", () => {
 
   it("non-régression mot de passe (sans options) : message du mot de passe, code gardé, contrainte JAMAIS gardée", async () => {
     const error = await failure(
-      hidingHash(() => Promise.reject(Object.assign(new Error(MARKER), { code: "23505", constraint: "accounts_pkey" }))),
+      hidingDbError(() => Promise.reject(Object.assign(new Error(MARKER), { code: "23505", constraint: "accounts_pkey" }))),
     );
     expect(error.message).toBe(`Enregistrement du mot de passe impossible${NBSP}: erreur de la base de données.`);
     expect((error as { code?: unknown }).code).toBe("23505");

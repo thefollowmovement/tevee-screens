@@ -21,7 +21,8 @@ import {
 import { hasForbiddenCharacters } from "@/server/text";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
 import { INVITATION_VALIDITY_HOURS } from "../invitation-token";
-import { hidingHash, readPasswordHash, storePasswordHash } from "../password-storage";
+import { constraintOf, hidingDbError } from "../db-error";
+import { readPasswordHash, storePasswordHash } from "../password-storage";
 
 export type User = typeof users.$inferSelect;
 export interface UserCreate {
@@ -47,13 +48,14 @@ export const USER_EMAIL_TAKEN = translateAdmin("fr", "admin.error.emailTaken");
 
 /**
  * Violation d'unicité PostgreSQL (code 23505), éventuellement enveloppée par
- * Drizzle. `constraint` (T151a) : seulement cet index, quand l'erreur dit lequel.
+ * Drizzle. `constraint` (T151a) : seulement cet index, quand l'erreur dit lequel
+ * (T205 : sous `constraint`, PGlite, ou `constraint_name`, postgres.js).
  */
 export function isUniqueViolation(error: unknown, constraint?: string): boolean {
   for (let e: unknown = error, depth = 0; e && depth < 4; e = (e as { cause?: unknown }).cause, depth++) {
     if ((e as { code?: unknown }).code === "23505") {
-      const named = (e as { constraint?: unknown }).constraint;
-      return constraint === undefined || typeof named !== "string" || named === constraint;
+      const named = constraintOf(e);
+      return constraint === undefined || named === undefined || named === constraint;
     }
   }
   return false;
@@ -640,7 +642,7 @@ export function usersRepository(db: Database) {
           .values({ email, name, role: "client", clientId: input.clientId, locale })
           .returning();
         if ("passwordHash" in credential) {
-          await hidingHash(() =>
+          await hidingDbError(() =>
             tx
               .insert(accounts)
               .values({ userId: row!.id, accountId: row!.id, providerId: "credential", password: credential.passwordHash }),
@@ -700,7 +702,7 @@ export async function insertInvitation(
 ): Promise<void> {
   // T157 : l'erreur de la base (valeurs envoyées, ligne refusée) contiendrait
   // l'empreinte du jeton et le lien chiffré → erreur neutre, code gardé.
-  await hidingHash(
+  await hidingDbError(
     () =>
       tx.insert(invitations).values({
         id: seed.id,

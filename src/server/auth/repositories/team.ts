@@ -23,7 +23,8 @@ import { writeAudit } from "../audit";
 import { assertIdentifier, requireGlobalAdmin, type AccessContext, type Executor } from "../context";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
 import { requireEmailSending } from "../invitations";
-import { hidingHash, readPasswordHash } from "../password-storage";
+import { hidingDbError } from "../db-error";
+import { readPasswordHash } from "../password-storage";
 import { insertInvitation, isUniqueViolation, type InvitationSeed, type User } from "./users";
 
 /** Condition « compte de l'équipe Tevee » (admin, sans client). */
@@ -59,7 +60,7 @@ export function teamRepository(db: Database) {
         if ("invitation" in credential) {
           await insertInvitation(tx, ctx, { userId: row!.id, clientId: null, email: row!.email }, credential.invitation, "team.invite");
         } else {
-          await hidingHash(() =>
+          await hidingDbError(() =>
             tx.insert(accounts).values({ userId: row!.id, accountId: row!.id, providerId: "credential", password: credential.passwordHash }),
           );
           await writeAudit(tx, ctx, {
