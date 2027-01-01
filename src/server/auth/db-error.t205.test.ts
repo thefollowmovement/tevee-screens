@@ -12,10 +12,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabase, type DatabaseHandle } from "@/server/db/client";
 import { clients, invitations, users } from "@/server/db/schema";
 import { demarrerPostgres, POSTGRES_BIN, type PostgresReel } from "@/test-utils/postgres-reel";
-import { hidingDbError } from "./db-error";
+import { constraintOf, hidingDbError } from "./db-error";
 import { INVITATION_WRITE_FAILED, isUniqueViolation } from "./repositories/users";
 
 const SECRET = "empreinte-secrete-t205-0f1e2d3c";
+/** Marqueur du champ `schema_name` du pilote : ne doit jamais être recopié. */
+const SECRET_SCHEMA = "schema-marqueur-t205-9a8b7c";
 const PASSWORD_MESSAGE = "Enregistrement du mot de passe impossible\u00a0: erreur de la base de données.";
 const INVITATION = { message: INVITATION_WRITE_FAILED, keepConstraint: true };
 
@@ -30,7 +32,7 @@ function postgresJsError(fields: Record<string, unknown>): DrizzleQueryError {
     severity: "ERROR",
     code: "23505",
     detail: `Key (token_hash)=(${SECRET}) already exists.`,
-    schema_name: "public",
+    schema_name: `schema-${SECRET_SCHEMA}`,
     table_name: "invitations",
     ...fields,
   });
@@ -57,7 +59,7 @@ function expectNeutral(error: Error, message: string, own: Record<string, string
   expect(Object.fromEntries(Object.keys(error).map((key) => [key, (error as unknown as Record<string, unknown>)[key]]))).toEqual(own);
   expect("constraint_name" in error).toBe(false);
   const all = everything(error);
-  for (const leak of [SECRET, "Key (", "duplicate key", "insert into", "constraint_name", "public", "pas_celle_ci"]) {
+  for (const leak of [SECRET, "Key (", "duplicate key", "insert into", "constraint_name", SECRET_SCHEMA, "pas_celle_ci"]) {
     expect(all).not.toContain(leak);
   }
 }
@@ -103,6 +105,18 @@ describe("T205 : erreur de la forme postgres.js (`constraint_name`), enveloppée
     const raw = postgresJsError({ constraint_name: { secret: SECRET } });
     expectNeutral(await hidden(raw), INVITATION_WRITE_FAILED, { code: "23505" });
     expect(isUniqueViolation(raw, "users_email_lower_idx")).toBe(true);
+  });
+});
+
+describe("T205 : constraintOf ne lève jamais", () => {
+  it("null, undefined, texte, nombre, propriété qui lève : aucun nom", () => {
+    const trap = Object.defineProperty({}, "constraint", {
+      get() {
+        throw new Error(SECRET);
+      },
+    });
+    for (const value of [null, undefined, "users_email_lower_idx", 23505, trap]) expect(constraintOf(value)).toBeUndefined();
+    expect(constraintOf(Object.assign(() => undefined, { constraint_name: "users_pkey" }))).toBe("users_pkey");
   });
 });
 

@@ -5,11 +5,21 @@ import "server-only";
 /**
  * Nom de la contrainte violée d'un maillon d'erreur (T205) : `constraint`
  * (PGlite), sinon `constraint_name` (postgres.js, le pilote de la
- * production). Seulement un texte, sinon `undefined`.
+ * production). Seulement un texte, sinon `undefined` (aussi pour `null`, un
+ * non-objet ou une propriété qui lève).
  */
 export function constraintOf(e: unknown): string | undefined {
-  const { constraint, constraint_name: constraintName } = e as { constraint?: unknown; constraint_name?: unknown };
+  if ((typeof e !== "object" && typeof e !== "function") || e === null) return undefined;
+  const read = (field: "constraint" | "constraint_name"): unknown => {
+    try {
+      return (e as Record<string, unknown>)[field];
+    } catch {
+      return undefined; // propriété piégée : comme absente
+    }
+  };
+  const constraint = read("constraint");
   if (typeof constraint === "string") return constraint;
+  const constraintName = read("constraint_name");
   return typeof constraintName === "string" ? constraintName : undefined;
 }
 
