@@ -30,27 +30,64 @@ export interface CreateAdminResult {
   /** false : le compte existait déjà, seul son mot de passe a été remplacé. */
   created: boolean;
   active: boolean;
+  /**
+   * T200 : adresse enregistrée du compte existant AVANT sa remise en forme
+   * (minuscules, espaces autour enlevés). Absente si elle n'a pas changé.
+   */
+  previousEmail?: string;
 }
 
-/** Message de `npm run create-admin` quand l'adresse est refusée (T153). */
+/** Message de `npm run create-admin` quand l'adresse est refusée (T153, T200). */
 export const ADMIN_EMAIL_REFUSED =
-  "Adresse e-mail invalide\u00a0: on ne pourrait pas se connecter avec elle. Tapez une adresse simple, sans accent ni espace, par exemple prenom.nom@example.com.";
+  "Adresse e-mail invalide\u00a0: on ne pourrait pas se connecter avec elle. Tapez une adresse simple, sans accent, espace ni caractère spécial, par exemple prenom.nom@example.com.";
+
+/** Refus quand plusieurs comptes ont la même adresse à la casse ou aux espaces près (T154, T200). */
+export const ADMIN_EMAIL_DUPLICATE =
+  "Plusieurs comptes ont déjà cette adresse (aux majuscules ou aux espaces près)\u00a0: rien n'a été changé. Supprimez ou renommez l'un de ces comptes dans la base, puis relancez la commande.";
 
 /**
- * Vérifie l'e-mail et la force du mot de passe ; renvoie l'e-mail normalisé.
- * L'adresse suit la même règle que la connexion et la création de compte
- * (`parseUserEmail`, T153) : un admin créé ici peut toujours se connecter.
+ * T200 : caractères enlevés autour d'une adresse enregistrée en base avant de
+ * la comparer. Ce sont exactement ceux qu'enlève `String.prototype.trim`, déjà
+ * appliqué à l'adresse tapée (`parseUserEmail`) : espace, tabulation, retour à
+ * la ligne, espace insécable, etc. (vérifié par un test).
  */
-export function validateAdminInput(input: CreateAdminInput): string {
-  let email: string;
+export const STORED_EMAIL_TRIM_CHARS =
+  "\t\n\u000b\u000c\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
+
+/**
+ * Vérifie l'adresse seule ; renvoie l'adresse normalisée. Même règle que la
+ * connexion et la création de compte (`parseUserEmail`, T153) : un admin créé
+ * ici peut toujours se connecter. Appelée par le script juste après la saisie
+ * de l'adresse, avant les questions du mot de passe (T200).
+ */
+export function checkAdminEmail(value: string): string {
   try {
-    email = parseUserEmail(input.email);
+    return parseUserEmail(value);
   } catch (error) {
     if (error instanceof ValidationError) throw new ValidationError(ADMIN_EMAIL_REFUSED);
     throw error;
   }
+}
+
+/** Vérifie l'e-mail et la force du mot de passe ; renvoie l'e-mail normalisé. */
+export function validateAdminInput(input: CreateAdminInput): string {
+  const email = checkAdminEmail(input.email);
   assertStrongPassword(input.password);
   return email;
+}
+
+/**
+ * Phrase du script quand l'adresse enregistrée d'un compte existant a été
+ * remise en forme (T200). Ne contient jamais le mot de passe.
+ */
+export function describeEmailFix(previousEmail: string, email: string): string {
+  const trimmed = previousEmail.trim();
+  const spaces = trimmed !== previousEmail;
+  const lowercased = trimmed !== email;
+  const how =
+    spaces && lowercased ? "en minuscules et sans espaces" : spaces ? "sans espaces" : lowercased ? "en minuscules" : "en forme";
+  const around = spaces ? ", avec des espaces autour" : "";
+  return `L'adresse enregistrée pour ce compte était «\u00a0${trimmed}\u00a0»${around}\u00a0: elle a été remise ${how} (${email}) pour que la connexion marche.`;
 }
 
 /** Base où le compte sera gardé ; refuse une base en mémoire, ou PostgreSQL sans `forcePostgres`. Sans connexion. */
@@ -100,34 +137,42 @@ export async function upsertAdmin(db: Database, input: CreateAdminInput): Promis
   const name = input.name?.trim() || "Admin Tevee";
   const hash = await hashPassword(createAuth(db), input.password);
   return db.transaction(async (tx) => {
-    // L'index unique `lower(email)` empêche deux comptes à la casse près ; si
-    // une base en avait quand même deux, on refuse plutôt que d'en choisir un.
-    const found = await tx.select().from(users).where(eq(sql`lower(${users.email})`, email)).limit(2).for("update");
-    if (found.length > 1) {
-      throw new ValidationError(
-        "Plusieurs comptes ont déjà cette adresse (en majuscules ou minuscules)\u00a0: rien n'a été changé. Corrigez la base avant de relancer.",
-      );
-    }
+    // T200 : une adresse retouchée à la main avec des espaces autour est
+    // retrouvée aussi (`btrim` avec les caractères de `trim`). L'index unique
+    // `lower(email)` empêche deux comptes à la casse près, pas aux espaces
+    // près ; s'il y en a plusieurs, on refuse plutôt que d'en choisir un.
+    // Tout compte que la remise en forme heurterait dans l'index
+    // (`lower(email)` égal à l'adresse propre) est trouvé ici aussi.
+    const found = await tx
+      .select()
+      .from(users)
+      .where(eq(sql`lower(btrim(${users.email}, ${STORED_EMAIL_TRIM_CHARS}))`, email))
+      .limit(2)
+      .for("update");
+    if (found.length > 1) throw new ValidationError(ADMIN_EMAIL_DUPLICATE);
     const [existing] = found;
     if (existing) {
       if (existing.role !== "admin") {
         throw new ValidationError("Cet e-mail appartient déjà à un compte client\u00a0: choisissez une autre adresse.");
       }
-      // T154 : better-auth cherche l'adresse tapée, mise en minuscules, telle
-      // quelle. Une adresse gardée en majuscules (retouche à la main de la
-      // base) empêcherait la connexion : on remet celle de CE compte en
-      // minuscules (même compte pour l'index unique, donc aucun conflit).
-      const lowercased = existing.email !== email;
-      if (lowercased) await tx.update(users).set({ email }).where(eq(users.id, existing.id));
+      // T154, T200 : better-auth cherche l'adresse tapée, mise en minuscules,
+      // telle quelle. Une adresse gardée en majuscules ou avec des espaces
+      // autour (retouche à la main de la base) empêcherait la connexion : on
+      // remet celle de CE compte en forme (seul compte trouvé, donc aucun
+      // conflit avec l'index unique).
+      const reformatted = existing.email !== email;
+      if (reformatted) await tx.update(users).set({ email }).where(eq(users.id, existing.id));
       await storePasswordHash(tx, existing.id, hash);
       await writeAudit(tx, { userId: existing.id, role: "admin", clientId: null }, {
         action: "user.password_reset",
         targetType: "user",
         targetId: existing.id,
         clientId: null,
-        details: lowercased ? { via: "create-admin", previousEmail: existing.email, email } : { via: "create-admin" },
+        details: reformatted ? { via: "create-admin", previousEmail: existing.email, email } : { via: "create-admin" },
       });
-      return { userId: existing.id, created: false, active: existing.active };
+      const result: CreateAdminResult = { userId: existing.id, created: false, active: existing.active };
+      if (reformatted) result.previousEmail = existing.email;
+      return result;
     }
     const [row] = await tx.insert(users).values({ email, name, role: "admin" }).returning();
     await storePasswordHash(tx, row!.id, hash);

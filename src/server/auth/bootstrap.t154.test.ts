@@ -147,7 +147,7 @@ describe("T154 — create-admin sur une adresse enregistrée en majuscules", () 
       ])
       .returning();
     await expect(upsertAdmin(handle.db, { email: "mehdi.admin@example.com", password: PASSWORD })).rejects.toThrow(
-      "Plusieurs comptes ont déjà cette adresse (en majuscules ou minuscules)\u00a0: rien n'a été changé. Corrigez la base avant de relancer.",
+      "Plusieurs comptes ont déjà cette adresse (aux majuscules ou aux espaces près)\u00a0: rien n'a été changé. Supprimez ou renommez l'un de ces comptes dans la base, puis relancez la commande.",
     );
     expect(await handle.db.select().from(users).orderBy(asc(users.name))).toEqual(
       [...twins].sort((a, b) => a.name.localeCompare(b.name)),

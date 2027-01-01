@@ -67,7 +67,7 @@ describe("T154 QA — create-admin sur une adresse en majuscules (dans une base)
     expect((await login(LOWER, OLD_PASSWORD)).ok).toBe(false);
 
     const result = await upsertAdmin(handle.db, { email: LOWER, password: PASSWORD });
-    expect(result).toEqual({ userId: legacy.id, created: false, active: true });
+    expect(result).toEqual({ userId: legacy.id, created: false, active: true, previousEmail: LEGACY });
     expect((await login(LOWER, OLD_PASSWORD)).ok).toBe(false);
     const ok = await login(LOWER, PASSWORD);
     expect(ok.ok && ok.userId).toBe(legacy.id);
@@ -83,7 +83,7 @@ describe("T154 QA — create-admin sur une adresse en majuscules (dans une base)
   ])("adresse tapée (%s) : même compte, adresse remise en minuscules, connexion réussie", async (_label, typed) => {
     const legacy = await insertLegacyAdmin();
     const result = await upsertAdmin(handle.db, { email: typed, password: PASSWORD });
-    expect(result).toEqual({ userId: legacy.id, created: false, active: true });
+    expect(result).toEqual({ userId: legacy.id, created: false, active: true, previousEmail: LEGACY });
     const rows = await handle.db.select().from(users);
     expect(rows.map((r) => r.email)).toEqual([LOWER]);
     const ok = await login(typed, PASSWORD);
@@ -97,7 +97,7 @@ describe("T154 QA — create-admin sur une adresse en majuscules (dans une base)
     await withPassword(legacy.id, OLD_PASSWORD);
     await openSession(legacy.id);
     const result = await upsertAdmin(handle.db, { email: LOWER, password: PASSWORD });
-    expect(result).toEqual({ userId: legacy.id, created: false, active: false });
+    expect(result).toEqual({ userId: legacy.id, created: false, active: false, previousEmail: LEGACY });
     const [row] = await handle.db.select().from(users).where(eq(users.id, legacy.id));
     expect(row).toEqual({ ...legacy, email: LOWER, updatedAt: row!.updatedAt });
     expect(await handle.db.select().from(sessions)).toEqual([]);
@@ -272,7 +272,7 @@ describe("T154 QA — create-admin sur une adresse en majuscules (dans une base)
     const rows = await handle.db.select().from(users).orderBy(asc(users.createdAt));
     if (same) {
       // Même compte pour l'index : retrouvé, adresse remise sous la forme tapée (ASCII).
-      expect(result).toEqual({ userId: legacy!.id, created: false, active: true });
+      expect(result).toEqual({ userId: legacy!.id, created: false, active: true, previousEmail: odd });
       expect(rows.map((r) => [r.id, r.email])).toEqual([[legacy!.id, typed]]);
       const [entry] = await handle.db.select().from(auditLog);
       expect(entry?.details).toEqual({ via: "create-admin", previousEmail: odd, email: typed });
