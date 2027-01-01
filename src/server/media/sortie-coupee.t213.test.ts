@@ -1,10 +1,9 @@
 // T213 : sortie d'erreur de ffmpeg coupée aux 2 000 derniers caractères.
 // La coupe peut tomber au milieu d'un emoji : la moitié restée en tête de la
-// fin gardée est retirée des détails du refus (`checkDecodes`, recompression,
-// version longue ; journal technique bien formé). `stderr` de
-// `runToolDetailed` la garde (constat figé par la QA de T163), comme les
-// détails d'un programme en échec (LIMITE ci-dessous). Le refus reste un
-// refus ; une sortie non coupée ne change pas.
+// fin gardée est retirée à la coupe, dans `runToolDetailed`. Tous les refus en
+// profitent (`checkDecodes`, recompression, version longue, code non nul,
+// arrêt brutal ; journal technique bien formé), ainsi que son `stderr`. Le
+// refus reste un refus ; une sortie non coupée ne change pas.
 // Même faux ffmpeg que `images-coupees.t163.test.ts` (programme qui écrit des
 // octets précis sur sa sortie d'erreur), donc sans le vrai ffmpeg.
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -42,9 +41,12 @@ let emitterCount = 0;
 /**
  * Faux programme qui écrit `pieces` (octets) sur sa sortie d'erreur en
  * écritures séparées (pause de `pauseMs` entre deux), puis sort avec `code`
- * (même faux ffmpeg que T163).
+ * ou se tue avec `signal` (même faux ffmpeg que T163).
  */
-async function emitting(pieces: Buffer[], options: { pauseMs?: number; code?: number } = {}): Promise<string> {
+async function emitting(
+  pieces: Buffer[],
+  options: { pauseMs?: number; code?: number; signal?: NodeJS.Signals } = {},
+): Promise<string> {
   const n = ++emitterCount;
   const dataFile = path.join(scratch, `emetteur-${n}.json`);
   await writeFile(dataFile, JSON.stringify(pieces.map((p) => p.toString("base64"))));
@@ -60,6 +62,7 @@ async function emitting(pieces: Buffer[], options: { pauseMs?: number; code?: nu
       '  fs.writeSync(2, Buffer.from(p, "base64"));',
       "});",
       `process.exitCode = ${options.code ?? 0};`,
+      options.signal ? `process.kill(process.pid, ${JSON.stringify(options.signal)});` : "",
     ].join("\n"),
   );
   return script(`emetteur-${n}`, `exec ${shellQuote(process.execPath)} ${shellQuote(js)} ${shellQuote(dataFile)}`);
@@ -114,13 +117,13 @@ describe("T213 : garde-fous du test", () => {
 });
 
 describe("T213 : sortie d'erreur coupée au milieu d'un emoji", () => {
-  it("coupe au milieu d'un emoji (moitié basse en tête) : moitié retirée des détails, toujours refusé", async () => {
+  it("coupe au milieu d'un emoji (moitié basse en tête) : moitié retirée de `stderr` et des détails, toujours refusé", async () => {
     const text = `A${EMOJI}${"x".repeat(1999)}`;
     const fake = await emitting([Buffer.from(text)]);
     const r = await runToolDetailed(fake, [], { timeoutMs: 20_000 });
     expect(r.stderrTruncated).toBe(true);
-    // `stderr` brut : inchangé (la moitié reste, constat de la QA T163).
-    expect(r.stderr).toBe(text.slice(-2000));
+    expect(r.stderr).toBe("x".repeat(1999));
+    expect(r.stderr.isWellFormed()).toBe(true);
     const error = await decodeError(fake);
     expect(LONE_HALF.test(error.details)).toBe(false);
     expect(error.details.isWellFormed()).toBe(true);
@@ -143,6 +146,8 @@ describe("T213 : sortie d'erreur coupée au milieu d'un emoji", () => {
 
   it("même sortie envoyée en plusieurs morceaux (coupes successives, emoji coupé entre deux écritures) : aucune moitié isolée, refusé", async () => {
     const bytes = Buffer.from(`${ERROR_LINE}\n${EMOJI.repeat(1500)}z`);
+    // Sans le nettoyage, la coupe aux 2 000 derniers caractères laisserait bien une moitié en tête.
+    expect(LONE_HALF.test(bytes.toString("utf8").slice(-2000))).toBe(true);
     for (const pieces of [
       [bytes.subarray(0, 1001), bytes.subarray(1001)],
       [bytes.subarray(0, 4001), bytes.subarray(4001, 5003), bytes.subarray(5003)],
@@ -151,8 +156,7 @@ describe("T213 : sortie d'erreur coupée au milieu d'un emoji", () => {
       const fake = await emitting(pieces, { pauseMs: 1 });
       const r = await runToolDetailed(fake, [], { timeoutMs: 20_000 });
       expect(r.stderrTruncated).toBe(true);
-      expect(r.stderr).toHaveLength(2000);
-      expect(r.stderr.endsWith(`${EMOJI}${EMOJI}z`)).toBe(true);
+      expect(r.stderr).toBe(`${EMOJI.repeat(999)}z`);
       const error = await decodeError(fake, "image/png");
       expect(LONE_HALF.test(error.details)).toBe(false);
       expect(error.details.startsWith(`${PREFIX} ${EMOJI}`)).toBe(true);
@@ -160,21 +164,24 @@ describe("T213 : sortie d'erreur coupée au milieu d'un emoji", () => {
     }
   }, 60_000);
 
-  it("programme en échec (code non nul), sortie coupée au milieu d'un emoji : constat, détails tels quels (moitié comprise)", async () => {
-    const text = `A${EMOJI}${"x".repeat(1999)}`;
-    const fake = await emitting([Buffer.from(text)], { code: 1 });
+  it("programme en échec (code non nul), sortie coupée au milieu d'un emoji : aucune moitié isolée dans les détails", async () => {
+    const fake = await emitting([Buffer.from(`A${EMOJI}${"x".repeat(1999)}`)], { code: 1 });
     const error = await runToolDetailed(fake, [], { timeoutMs: 20_000 }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(MediaToolError);
-    expect((error as MediaToolError).details).toBe(text.slice(-2000));
+    expect((error as MediaToolError).message).toBe(`${fake} a échoué (code 1).`);
+    expect((error as MediaToolError).details).toBe("x".repeat(1999));
+    expect(LONE_HALF.test((error as MediaToolError).details)).toBe(false);
     expect((error as MediaToolError).crashed).toBe(false);
   });
 
-  it.fails("LIMITE — programme en échec, sortie coupée au milieu d'un emoji : moitié isolée dans les détails", async () => {
-    // Hors du ticket : ces détails (code non nul, arrêt brutal) sont figés par
-    // l'inventaire de `src/architecture/erreurs-avec-valeur.t85a.test.ts`.
-    const fake = await emitting([Buffer.from(`A${EMOJI}${"x".repeat(1999)}`)], { code: 1 });
+  it("arrêt brutal (SIGSEGV), sortie coupée au milieu d'un emoji : aucune moitié isolée dans les détails", async () => {
+    const fake = await emitting([Buffer.from(`A${EMOJI}${"x".repeat(1999)}`)], { signal: "SIGSEGV" });
     const error = await runToolDetailed(fake, [], { timeoutMs: 20_000 }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(MediaToolError);
+    expect((error as MediaToolError).message).toBe(`${fake} s'est arrêté brutalement (SIGSEGV).`);
+    expect((error as MediaToolError).details).toBe("x".repeat(1999));
     expect(LONE_HALF.test((error as MediaToolError).details)).toBe(false);
+    expect((error as MediaToolError).crashed).toBe(true);
   });
 });
 
