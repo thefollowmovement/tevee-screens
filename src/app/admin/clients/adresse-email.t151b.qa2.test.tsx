@@ -184,7 +184,8 @@ const TXT = {
     needsNew: /doit recevoir une nouvelle invitation/,
     newPassword: "Nouveau mot de passe initial",
     resend: "Renvoyer l'invitation",
-    stays: "Le compte reste désactivé.",
+    // T201 : aussi en tête de la phrase d'une invitation retenue (« Le compte reste désactivé\u00a0: … »).
+    stays: "Le compte reste désactivé",
     clientOff: "Client désactivé",
     signedOut: /a été déconnectée/,
     passwordUnchanged: /Son mot de passe ne change pas/,
@@ -201,7 +202,7 @@ const TXT = {
     needsNew: /need a new invitation/,
     newPassword: "New initial password",
     resend: "Send the invitation again",
-    stays: "The account stays deactivated.",
+    stays: "The account stays deactivated",
     clientOff: "Deactivated client",
     signedOut: /has been signed out/,
     passwordUnchanged: /Their password does not change/,

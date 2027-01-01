@@ -318,6 +318,9 @@ export const adminEn: AdminDictionary = {
   "admin.emailChange.help":
     "This person will be signed out and will have to sign in again with the new address. Their password does not change.",
   "admin.emailChange.ownHelp": "You stay signed in here; your other sessions will be closed. Your password does not change.",
+  // T201: account not activated yet (no password).
+  "admin.emailChange.helpNoPassword":
+    "This person has not chosen a password yet. If their invitation is still valid, a new invitation will be prepared for the new address and the old link will stop working. Otherwise, the message shown after saving will tell you how to let them sign in.",
   "admin.emailChange.currentPassword": "Your current password",
   "admin.emailChange.submit": "Save the new address",
   "admin.emailChange.pending": "Saving…",
@@ -333,15 +336,36 @@ export const adminEn: AdminDictionary = {
     "They had not accepted their invitation yet: a new invitation goes to the new address, the old link no longer works.",
   "admin.emailChange.invitationPrepared":
     "They had not accepted their invitation yet: a new invitation has been prepared for the new address, the old link no longer works.",
-  "admin.emailChange.invitationHeldAccount": "It will only be sent if the account is reactivated within 72 hours.",
+  "admin.emailChange.invitationHeldAccount": "The account stays deactivated: the invitation will only be sent if it is reactivated within 72 hours.",
   "admin.emailChange.invitationHeldClient": "It will only be sent if the client is reactivated within 72 hours.",
-  "admin.emailChange.invitationHeldBoth": "It will only be sent if the account and the client are reactivated within 72 hours.",
+  "admin.emailChange.invitationHeldBoth":
+    "The account stays deactivated, and so does the client: the invitation will only be sent if both are reactivated within 72 hours.",
   "admin.emailChange.invitationWaiting":
     "Email sending is not set up: no email was sent, and this invitation is waiting and will only go out if sending is set up within 72 hours. Otherwise, give them an initial password with “New initial password”.",
+  "admin.emailChange.invitationWaitingHeld":
+    "Email sending is not set up: no email was sent, and this invitation is also waiting for sending to be set up within those 72 hours. Otherwise, after reactivation, give them an initial password with “New initial password”.",
   "admin.emailChange.needsInvitation":
     "This person has not chosen a password yet and their invitation is no longer valid: they need a new invitation to sign in.",
   "admin.emailChange.needsInvitationEmailOff":
     "Email sending is not set up: no email was sent and no invitation can go out. Give them an initial password with “New initial password” instead, and tell them about their new address yourself.",
+  // T201: client account without a password that never had an invitation.
+  "admin.emailChange.neverInvited":
+    "This person has no password yet and has never received an invitation: they cannot sign in yet.",
+  // T201: client page, the button to use (and first the reactivation while it is hidden).
+  "admin.emailChange.resendHint": "To send it, use the “Send the invitation again” button on their account, on this page.",
+  "admin.emailChange.resendAfterReactivationAccount":
+    "To send it, first reactivate their account (“Reactivate”), then use the “Send the invitation again” button on their account, on this page.",
+  "admin.emailChange.resendAfterReactivationClient":
+    "To send it, first reactivate the client (“Reactivate client”), then use the “Send the invitation again” button on their account, on this page.",
+  "admin.emailChange.resendAfterReactivationBoth":
+    "To send it, first reactivate the client (“Reactivate client”) and their account (“Reactivate”), then use the “Send the invitation again” button on their account, on this page.",
+  "admin.emailChange.initialPasswordHint": "To let them sign in, give them an initial password with “New initial password”.",
+  "admin.emailChange.initialPasswordAfterReactivationAccount":
+    "To let them sign in, first reactivate their account (“Reactivate”), then give them an initial password with “New initial password”.",
+  "admin.emailChange.initialPasswordAfterReactivationClient":
+    "To let them sign in, first reactivate the client (“Reactivate client”), then give them an initial password with “New initial password”.",
+  "admin.emailChange.initialPasswordAfterReactivationBoth":
+    "To let them sign in, first reactivate the client (“Reactivate client”) and their account (“Reactivate”), then give them an initial password with “New initial password”.",
   // Membre de l'équipe Tevee sans mot de passe, invitation expirée (T199) : renvoi depuis la page Équipe.
   "admin.emailChange.teamResendHint":
     "To send it, use the “Send the invitation again” button on their account, on this page.",
@@ -353,6 +377,7 @@ export const adminEn: AdminDictionary = {
     "Email sending is not set up: no email was sent and no invitation can go out. Once email sending is set up, reactivate their account (“Reactivate”), then use the “Send the invitation again” button on their account, on this page. Tell them about their new address yourself.",
   "admin.emailChange.noticesQueued": "An information email goes to the old and the new address.",
   "admin.emailChange.noticesQueuedOld": "An information email also goes to the old address.",
+  "admin.emailChange.noticesQueuedOldHeld": "The information email to the old address, however, goes out right away.",
   "admin.emailChange.noticesOff": "Email sending is not set up: no information email was sent.",
   "admin.emailChange.noticesOffTell": "Email sending is not set up: no email was sent. Tell this person about their new address yourself.",
   "admin.myAccount.title": "My account",

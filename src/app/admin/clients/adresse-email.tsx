@@ -2,36 +2,45 @@
 // « Modifier l'adresse e-mail » d'un compte (T151b) : fiche d'un client (pour
 // chacun de ses comptes) et « Mon compte » de l'admin connecté (`own` : son
 // mot de passe actuel est demandé). Réutilisable pour n'importe quel compte
-// (`user.id`) : la page « Équipe Tevee » (T152b) s'en sert (`teamMember`, T199). Le moteur
-// (T151a) revérifie tout côté serveur ; ici, seulement le formulaire et le
-// message. Après l'envoi, le message (réussite ou refus) prend le focus.
+// (`user.id`) : la page « Équipe Tevee » (T152b) s'en sert (`teamMember`, T199).
+// Le moteur (T151a) revérifie tout côté serveur ; ici, seulement le formulaire
+// et le message. Après l'envoi, le message (réussite ou refus) prend le focus.
+// T201 : plus de « Renvoyer l'invitation » ici : celui de la fiche (ou de la
+// carte, page Équipe) suffit, le message y renvoie.
 import { startTransition, useActionState, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n";
 import { adminTranslator, srName } from "@/i18n/admin";
-import { modifierAdresseEmail, renvoyerInvitation, type EmailChangeFormState, type ResendFormState } from "../gestion-actions";
+import { modifierAdresseEmail, type EmailChangeFormState } from "../gestion-actions";
 import { darkButton, field, outlineButton } from "../styles";
 
 const idle: EmailChangeFormState = { status: "idle" };
-const resendIdle: ResendFormState = { status: "idle" };
 
 type Changed = Extract<EmailChangeFormState, { status: "changed" }>;
+
+/** Compte ou client désactivé (ce qui retient l'invitation ou cache les boutons de la fiche). */
+type Held = "Account" | "Client" | "Both";
 
 /** Phrases du message de réussite (sans paramètre). */
 export type EmailChangeLine =
   | "admin.emailChange.ownSignedIn"
   | "admin.emailChange.needsInvitation"
+  | "admin.emailChange.neverInvited"
   | "admin.emailChange.invitationResent"
   | "admin.emailChange.invitationPrepared"
-  | "admin.emailChange.invitationHeldAccount"
-  | "admin.emailChange.invitationHeldClient"
-  | "admin.emailChange.invitationHeldBoth"
+  | `admin.emailChange.invitationHeld${Held}`
   | "admin.emailChange.signedOut"
   | "admin.emailChange.stillDeactivated"
+  | "admin.emailChange.resendHint"
+  | `admin.emailChange.resendAfterReactivation${Held}`
+  | "admin.emailChange.initialPasswordHint"
+  | `admin.emailChange.initialPasswordAfterReactivation${Held}`
   | "admin.emailChange.noticesQueued"
   | "admin.emailChange.noticesQueuedOld"
+  | "admin.emailChange.noticesQueuedOldHeld"
   | "admin.emailChange.noticesOff"
   | "admin.emailChange.noticesOffTell"
   | "admin.emailChange.invitationWaiting"
+  | "admin.emailChange.invitationWaitingHeld"
   | "admin.emailChange.needsInvitationEmailOff"
   | "admin.emailChange.teamResendHint"
   | "admin.emailChange.teamResendAfterReactivation"
@@ -39,9 +48,15 @@ export type EmailChangeLine =
   | "admin.emailChange.teamNeedsInvitationEmailOffDeactivated";
 
 /**
- * Phrases du message de réussite, dans l'ordre : déconnexion (ou invitation,
- * et ce qui la retient : compte ou client désactivé), compte désactivé, e-mails d'information — sans jamais dire qu'un e-mail est
- * parti quand l'envoi n'est pas réglé, et en ne le disant qu'une fois.
+ * Phrases du message de réussite, dans l'ordre :
+ * 1. ce qui arrive à la personne : déconnectée, invitation repartie (et ce qui
+ *    la retient : compte ou client désactivé), ou invitation à lui donner ;
+ * 2. « le compte reste désactivé », sauf si la phrase de l'invitation retenue le dit déjà ;
+ * 3. fiche d'un client, invitation à lui donner (T201) : le bouton à utiliser,
+ *    et d'abord la réactivation tant que ce bouton est caché (après la phrase
+ *    « pas réglé » quand l'envoi d'e-mails ne l'est pas) ;
+ * 4. les e-mails d'information, sans jamais dire qu'un e-mail est parti quand
+ *    l'envoi n'est pas réglé, et en ne le disant qu'une fois.
  * `team` (page « Équipe Tevee », T199) : invitation à renvoyer → comment la
  * renvoyer depuis cette page (aucun « Nouveau mot de passe initial » pour un
  * membre de l'équipe) ; rien ne change dans les autres cas.
@@ -50,31 +65,48 @@ export function emailChangeLines(state: Changed, options: { team?: boolean } = {
   const lines: EmailChangeLine[] = [];
   const sending = state.notices === "queued";
   const teamInvite = options.team === true && !state.own && state.needsInvitation;
+  // Commerçant (fiche du client) sans mot de passe ni invitation valable (T201).
+  const clientInvite = options.team !== true && !state.own && state.needsInvitation;
+  const neverInvited = clientInvite && state.neverInvited === true;
+  // Le worker n'envoie pas d'invitation pour un compte ou un client désactivé ; la
+  // fiche ne montre alors ni « Renvoyer l'invitation » ni « Nouveau mot de passe initial ».
+  const clientOff = state.clientDeactivated === true;
+  const held: Held | null = !state.active && clientOff ? "Both" : !state.active ? "Account" : clientOff ? "Client" : null;
+  // Fiche d'un client : comment lui permettre de se connecter (T201).
+  let advice: EmailChangeLine | null = null;
+  if (neverInvited) advice = held === null ? "admin.emailChange.initialPasswordHint" : `admin.emailChange.initialPasswordAfterReactivation${held}`;
+  else if (clientInvite && sending) advice = held === null ? "admin.emailChange.resendHint" : `admin.emailChange.resendAfterReactivation${held}`;
+  else if (clientInvite && held !== null) advice = `admin.emailChange.initialPasswordAfterReactivation${held}`;
+  // Invitation repartie mais retenue : sa phrase dit déjà ce qui est désactivé (T201).
+  let heldInvitation = false;
   if (state.own) lines.push("admin.emailChange.ownSignedIn");
-  else if (state.needsInvitation) lines.push("admin.emailChange.needsInvitation");
+  else if (state.needsInvitation) lines.push(neverInvited ? "admin.emailChange.neverInvited" : "admin.emailChange.needsInvitation");
   else if (state.invitation) {
-    // Le worker n'envoie pas d'invitation pour un compte ou un client désactivé.
-    const clientOff = state.clientDeactivated === true;
-    const held = !state.active && clientOff ? "Both" : !state.active ? "Account" : clientOff ? "Client" : null;
     const goes = sending && state.invitation.emailSending && held === null;
     lines.push(goes ? "admin.emailChange.invitationResent" : "admin.emailChange.invitationPrepared");
     if (held !== null) lines.push(`admin.emailChange.invitationHeld${held}`);
+    heldInvitation = held !== null;
   } else lines.push("admin.emailChange.signedOut");
-  if (!state.active) lines.push("admin.emailChange.stillDeactivated");
+  if (!state.active && !heldInvitation) lines.push("admin.emailChange.stillDeactivated");
   // Bouton « Renvoyer l'invitation » de sa carte : seulement compte actif et envoi réglé.
   if (teamInvite && sending) lines.push(state.active ? "admin.emailChange.teamResendHint" : "admin.emailChange.teamResendAfterReactivation");
+  if (advice !== null && sending) lines.push(advice);
   if (sending) {
-    lines.push(state.invitation ? "admin.emailChange.noticesQueuedOld" : "admin.emailChange.noticesQueued");
+    // Invitation retenue : « aussi » se lirait mal après « a été préparée » (T201).
+    const old = heldInvitation ? "admin.emailChange.noticesQueuedOldHeld" : "admin.emailChange.noticesQueuedOld";
+    lines.push(state.invitation ? old : "admin.emailChange.noticesQueued");
   } else if (state.invitation) {
     // Une seule phrase : ni l'e-mail d'information ni l'invitation ne sont partis.
-    lines.push("admin.emailChange.invitationWaiting");
+    lines.push(heldInvitation ? "admin.emailChange.invitationWaitingHeld" : "admin.emailChange.invitationWaiting");
   } else if (teamInvite) {
     lines.push(state.active ? "admin.emailChange.teamNeedsInvitationEmailOff" : "admin.emailChange.teamNeedsInvitationEmailOffDeactivated");
   } else if (state.needsInvitation) {
-    lines.push("admin.emailChange.needsInvitationEmailOff");
+    // Conseil à part (T201) : seulement « pas réglé » et « prévenez-la » ici.
+    lines.push(advice === null ? "admin.emailChange.needsInvitationEmailOff" : "admin.emailChange.noticesOffTell");
   } else {
     lines.push(state.own ? "admin.emailChange.noticesOff" : "admin.emailChange.noticesOffTell");
   }
+  if (advice !== null && !sending) lines.push(advice);
   return lines;
 }
 
@@ -83,18 +115,15 @@ const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-
 export function ChangeEmailButton({
   user,
   own = false,
-  resendClientId,
+  hasPassword = true,
   teamMember = false,
   locale = DEFAULT_LOCALE,
 }: {
   user: { id: string; name: string };
   /** Compte de l'admin connecté : champ « mot de passe actuel ». */
   own?: boolean;
-  /**
-   * Client actif du compte : « Renvoyer l'invitation » proposé à côté du
-   * message quand le compte n'a ni mot de passe ni invitation valable.
-   */
-  resendClientId?: string;
+  /** Faux : le compte n'a pas encore de mot de passe (invité), l'aide le dit (T201). */
+  hasPassword?: boolean;
   /**
    * Compte de l'équipe Tevee, sur la page « Équipe Tevee » (T199) : invitation
    * à renvoyer → le message renvoie au bouton « Renvoyer l'invitation » de sa
@@ -106,7 +135,6 @@ export function ChangeEmailButton({
 }) {
   const t = adminTranslator(locale);
   const [state, action, pending] = useActionState(modifierAdresseEmail, idle);
-  const [resent, resend, resending] = useActionState(renvoyerInvitation, resendIdle);
   const [open, setOpen] = useState(false);
   // Réponse déjà vue quand le formulaire a été rouvert : son message n'est plus montré.
   const [dismissed, setDismissed] = useState<EmailChangeFormState>(idle);
@@ -141,7 +169,6 @@ export function ChangeEmailButton({
   };
   const error = state.status === "error" ? state : null;
   const done = state.status === "changed" && !open && state !== dismissed ? state : null;
-  const canResend = done !== null && done.needsInvitation && done.notices === "queued" && done.active && resendClientId !== undefined;
   return (
     <div className="flex min-w-0 flex-col items-start gap-2" data-testid="modifier-adresse">
       <button
@@ -202,7 +229,7 @@ export function ChangeEmailButton({
             </label>
           )}
           <p id={helpId} className="text-sm text-prune/80">
-            {t(own ? "admin.emailChange.ownHelp" : "admin.emailChange.help")}
+            {t(own ? "admin.emailChange.ownHelp" : hasPassword ? "admin.emailChange.help" : "admin.emailChange.helpNoPassword")}
           </p>
           <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={pending} className={darkButton}>
@@ -244,24 +271,6 @@ export function ChangeEmailButton({
             </p>
           ))}
         </div>
-      )}
-      {canResend && resent.status !== "resent" && (
-        <form action={resend} data-testid="renvoyer-apres-changement">
-          <input type="hidden" name="clientId" value={resendClientId} />
-          <input type="hidden" name="userId" value={user.id} />
-          <button type="submit" disabled={resending} className={darkButton}>
-            {t("admin.invitation.resend")}
-            <span className="sr-only">{srName(locale, user.name)}</span>
-          </button>
-        </form>
-      )}
-      {canResend && resent.status !== "idle" && (
-        <p
-          role={resent.status === "error" ? "alert" : "status"}
-          className="rounded-lg bg-rose/15 px-3 py-2 text-sm font-medium text-prune-noir"
-        >
-          {resent.message}
-        </p>
       )}
     </div>
   );

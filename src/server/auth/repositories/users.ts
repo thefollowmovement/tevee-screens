@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { isLocale, type Locale } from "@/i18n";
 import { translateAdmin } from "@/i18n/admin";
 import type { Database } from "@/server/db";
@@ -178,6 +178,22 @@ export function usersRepository(db: Database) {
       const byUser = new Map<string, string[]>();
       for (const row of rows) byUser.set(row.userId, [...(byUser.get(row.userId) ?? []), row.restaurantId]);
       return byUser;
+    },
+
+    /**
+     * Équipe Tevee hors espace (T201) : comptes de ce client qui ont un mot de
+     * passe (l'aide du changement d'adresse sur sa fiche en dépend). Jamais
+     * l'empreinte elle-même.
+     */
+    async withPasswordOf(ctx: AccessContext, clientId: string): Promise<Set<string>> {
+      requireGlobalAdmin(ctx);
+      assertIdentifier(clientId, "client");
+      const rows = await db
+        .select({ id: users.id })
+        .from(users)
+        .innerJoin(accounts, and(eq(accounts.providerId, "credential"), eq(accounts.accountId, users.id)))
+        .where(and(eq(users.clientId, clientId), isNotNull(accounts.password)));
+      return new Set(rows.map((r) => r.id));
     },
 
     /** Équipe Tevee seulement. Créer un admin : admin global seulement. */
@@ -386,14 +402,16 @@ export function usersRepository(db: Database) {
      *   une invitation y repart (l'invitation suffit) ;
      * - une ligne d'audit `user.email_change` (ancienne → nouvelle adresse).
      * Rend aussi `hasPassword` (le compte a un mot de passe) et `clientActive`
-     * (client du compte actif ; vrai pour l'équipe Tevee), lus pour la page (T151b).
+     * (client du compte actif ; vrai pour l'équipe Tevee), lus pour la page (T151b),
+     * et `invited` (au moins une invitation, même expirée, avant le changement ;
+     * T201 : « jamais invité » a son propre message).
      * Compte inexistant : NotFoundError (message neutre).
      */
     async changeEmail(
       ctx: AccessContext,
       input: { userId: string; email: string; ownPasswordHash?: string; keepSessionId?: string },
       extras: { invitation: InvitationSeed; notices: boolean },
-    ): Promise<{ user: User; oldEmail: string; invitationId: string | null; hasPassword: boolean; clientActive: boolean }> {
+    ): Promise<{ user: User; oldEmail: string; invitationId: string | null; hasPassword: boolean; clientActive: boolean; invited: boolean }> {
       requireGlobalAdmin(ctx);
       assertIdentifier(input.userId, "utilisateur");
       const email = normalizeEmail(input.email);
@@ -414,6 +432,9 @@ export function usersRepository(db: Database) {
           const keep = self && typeof input.keepSessionId === "string" && input.keepSessionId !== "" ? input.keepSessionId : null;
           await tx.delete(sessions).where(and(eq(sessions.userId, user.id), keep === null ? undefined : ne(sessions.id, keep)));
           let invitationId: string | null = null;
+          // T201 : une invitation (même expirée, remplacée ou acceptée) existait-elle ?
+          const invited =
+            (await tx.select({ id: invitations.id }).from(invitations).where(eq(invitations.userId, user.id)).limit(1)).length > 0;
           // T152a : aussi un membre de l'équipe Tevee invité (aucun client).
           if (passwordHash === null) {
             const open = await tx
@@ -471,7 +492,7 @@ export function usersRepository(db: Database) {
           const [client] =
             user.clientId === null ? [] : await tx.select({ active: clients.active }).from(clients).where(eq(clients.id, user.clientId));
           const clientActive = client?.active ?? true;
-          return { user: row!, oldEmail: user.email, invitationId, hasPassword: passwordHash !== null, clientActive };
+          return { user: row!, oldEmail: user.email, invitationId, hasPassword: passwordHash !== null, clientActive, invited };
         });
       } catch (error) {
         // Adresse prise entre-temps (ou par un autre changement simultané) : l'index unique tranche.

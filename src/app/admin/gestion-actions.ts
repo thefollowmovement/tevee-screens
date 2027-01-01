@@ -87,6 +87,8 @@ export type EmailChangeFormState =
       invitation: { emailSending: boolean } | null;
       /** Pas de mot de passe et invitation plus valable : il faut renvoyer une invitation. */
       needsInvitation: boolean;
+      /** Présent seulement si `needsInvitation` et le compte n'a jamais eu d'invitation (T201). */
+      neverInvited?: true;
       notices: "queued" | "emailOff";
     };
 
@@ -477,6 +479,7 @@ export async function modifierAdresseEmail(_prev: EmailChangeFormState, formData
       own: result.user.id === session.user.id,
       invitation: result.invitation === null ? null : { emailSending: result.invitation.emailSending },
       needsInvitation: result.needsInvitation,
+      ...(result.neverInvited ? { neverInvited: true as const } : {}),
       notices: result.notices,
     };
   } catch (error) {

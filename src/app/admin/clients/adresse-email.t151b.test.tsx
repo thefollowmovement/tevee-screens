@@ -302,7 +302,7 @@ describe("T151b — son propre compte (mot de passe actuel)", () => {
       name: "Admin Tevee",
       email: "moi@tevee.example.com",
       active: true,
-          own: true,
+      own: true,
       invitation: null,
       needsInvitation: false,
       notices: "queued",

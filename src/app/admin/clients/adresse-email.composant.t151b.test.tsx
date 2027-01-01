@@ -4,7 +4,8 @@
 // propre compte, refus relié au champ (aria-describedby) et focus sur le
 // message après l'envoi (T79b), jamais deux envois, message de réussite selon
 // le cas (invitation repartie ou à renvoyer, envoi d'e-mails réglé ou non),
-// « Renvoyer l'invitation » à côté, FR + EN.
+// renvoi au bouton « Renvoyer l'invitation » de la fiche (T201 : plus de second
+// bouton dans le formulaire), FR + EN.
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -12,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // `toHaveTextContent` ramène l'espace insécable à une espace ordinaire ; le nom accessible la retire
 // (« Modifier l'adresse e-mail: Camille »).
 import { adminTranslator } from "@/i18n/admin";
-import type { EmailChangeFormState, ResendFormState } from "../gestion-actions";
+import type { EmailChangeFormState } from "../gestion-actions";
 
 const actions = vi.hoisted(() => ({
   change: vi.fn<(prev: unknown, data: FormData) => Promise<unknown>>(),
@@ -147,7 +148,7 @@ describe("T151b — formulaire", () => {
 });
 
 describe("T151b — message de réussite", () => {
-  async function succeed(result: Changed, props: { resendClientId?: string; locale?: "fr" | "en" } = {}) {
+  async function succeed(result: Changed, props: { locale?: "fr" | "en" } = {}) {
     actions.change.mockResolvedValue(result);
     render(<ChangeEmailButton user={USER} {...props} />);
     const user = userEvent.setup();
@@ -192,20 +193,16 @@ describe("T151b — message de réussite", () => {
     expect(off.status).not.toHaveTextContent(/e-mail d'information part/);
   });
 
-  it("invitation expirée : « il faut une nouvelle invitation » et « Renvoyer l'invitation » juste à côté (action T107b1)", async () => {
-    actions.resend.mockResolvedValue({ status: "resent", message: "Nouvelle invitation créée." } satisfies ResendFormState);
-    const { status, user } = await succeed(changed({ needsInvitation: true }), { resendClientId: "client-A" });
+  it("invitation expirée : « il faut une nouvelle invitation », et le message renvoie au bouton « Renvoyer l'invitation » de la fiche (T201 : aucun second bouton ici)", async () => {
+    const { status } = await succeed(changed({ needsInvitation: true }));
     expect(status).toHaveTextContent("son invitation n'est plus valable : elle doit recevoir une nouvelle invitation pour se connecter.");
-    const button = screen.getByRole("button", { name: "Renvoyer l'invitation: Camille" });
-    await user.click(button);
-    await waitFor(() => expect(actions.resend).toHaveBeenCalledTimes(1));
-    expect(Object.fromEntries(actions.resend.mock.calls[0]![1].entries())).toEqual({ clientId: "client-A", userId: USER.id });
-    expect(await screen.findByText("Nouvelle invitation créée.")).toBeInTheDocument();
+    expect(status).toHaveTextContent("Pour la lui envoyer, utilisez le bouton « Renvoyer l'invitation » de son compte, sur cette fiche.");
     expect(screen.queryByRole("button", { name: /Renvoyer l'invitation/ })).toBeNull();
+    expect(actions.resend).not.toHaveBeenCalled();
   });
 
   it("invitation expirée, envoi pas réglé (ou client désactivé) : pas de bouton de renvoi, mot de passe initial proposé", async () => {
-    const { status } = await succeed(changed({ needsInvitation: true, notices: "emailOff" }), { resendClientId: "client-A" });
+    const { status } = await succeed(changed({ needsInvitation: true, notices: "emailOff" }));
     expect(status).toHaveTextContent("aucune invitation ne peut partir. Donnez-lui plutôt un mot de passe initial");
     expect(screen.queryByRole("button", { name: /Renvoyer l'invitation/ })).toBeNull();
     cleanup();
@@ -214,11 +211,12 @@ describe("T151b — message de réussite", () => {
   });
 
   it("en anglais", async () => {
-    const { status } = await succeed(changed({ needsInvitation: true }), { resendClientId: "client-A", locale: "en" });
+    const { status } = await succeed(changed({ needsInvitation: true }), { locale: "en" });
     expect(status).toHaveTextContent("Email address of Camille changed: it is now camille@example.com.");
     expect(status).toHaveTextContent("they need a new invitation to sign in.");
+    expect(status).toHaveTextContent("To send it, use the “Send the invitation again” button on their account, on this page.");
     expect(status).toHaveTextContent("An information email goes to the old and the new address.");
-    expect(screen.getByRole("button", { name: "Send the invitation again: Camille" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Send the invitation again/ })).toBeNull();
   });
 
   it("rouvrir le formulaire cache l'ancien message", async () => {
@@ -231,6 +229,25 @@ describe("T151b — message de réussite", () => {
 });
 
 describe("T151b — phrases du message (toutes les combinaisons)", () => {
+  // T201 : la mention « pas réglé », comptée dans chaque message ; chaque phrase qui la porte commence par elle.
+  const EMAIL_OFF_SENTENCE = { fr: "L'envoi d'e-mails n'est pas réglé", en: "Email sending is not set up" } as const;
+
+  it("chaque phrase « envoi pas réglé » commence par la même mention (FR et EN)", () => {
+    const keys = [
+      "admin.emailChange.noticesOff",
+      "admin.emailChange.noticesOffTell",
+      "admin.emailChange.invitationWaiting",
+      "admin.emailChange.invitationWaitingHeld",
+      "admin.emailChange.needsInvitationEmailOff",
+      "admin.emailChange.teamNeedsInvitationEmailOff",
+      "admin.emailChange.teamNeedsInvitationEmailOffDeactivated",
+    ] as const;
+    for (const locale of ["fr", "en"] as const) {
+      const t = adminTranslator(locale);
+      for (const key of keys) expect(t(key).startsWith(EMAIL_OFF_SENTENCE[locale]), `${key} ${locale}`).toBe(true);
+    }
+  });
+
   it("jamais « e-mail d'information part » sans envoi réglé ; jamais « déconnectée » pour un invité ; une seule phrase principale", () => {
     for (const own of [false, true])
       for (const active of [false, true])
@@ -258,11 +275,13 @@ describe("T151b — phrases du message (toutes les combinaisons)", () => {
               );
               expect(main, label).toHaveLength(1);
               if (kind !== "password") expect(lines, label).not.toContain("admin.emailChange.signedOut");
-              expect(lines.includes("admin.emailChange.stillDeactivated"), label).toBe(!active);
+              // T201 : invitation retenue, sa phrase dit déjà « Le compte reste désactivé ».
+              expect(lines.includes("admin.emailChange.stillDeactivated"), label).toBe(!active && kind !== "pending");
+              if (!active && kind === "pending") expect(lines, label).toContain("admin.emailChange.invitationHeldAccount");
               // Envoi pas réglé : dit une seule fois, en français comme en anglais.
               for (const locale of ["fr", "en"] as const) {
                 const t = adminTranslator(locale);
-                const said = lines.map((k) => t(k)).join(" ").split(locale === "fr" ? "L'envoi d'e-mails n'est pas réglé" : "Email sending is not set up").length - 1;
+                const said = lines.map((k) => t(k)).join(" ").split(EMAIL_OFF_SENTENCE[locale]).length - 1;
                 expect(said, `${label} ${locale}`).toBe(notices === "emailOff" ? 1 : 0);
               }
             }
@@ -288,8 +307,9 @@ describe("T151b — invitation retenue par un compte ou un client désactivé", 
           expect(lines.map((k) => fr(k)).join(" "), label).toMatch(goes ? /part vers/ : /^(?!.*part vers)/);
         }
     expect(fr("admin.emailChange.invitationHeldClient")).toBe("Elle ne partira que si le client est réactivé dans les 72\u00a0heures.");
+    // T201 : la phrase dit aussi que le compte reste désactivé (plus de seconde phrase).
     expect(adminTranslator("en")("admin.emailChange.invitationHeldAccount")).toBe(
-      "It will only be sent if the account is reactivated within 72 hours.",
+      "The account stays deactivated: the invitation will only be sent if it is reactivated within 72 hours.",
     );
   });
 });
