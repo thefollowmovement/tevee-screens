@@ -344,6 +344,7 @@ export function checkNextConfig(root: string): Violation[] {
   const violations: Violation[] = [];
   for (const name of fs.readdirSync(root).sort()) {
     if (!NEXT_CONFIG_FILE.test(name)) continue;
+    if (!isFileOrLinkToFile(path.join(root, name))) continue; // refusé par checkBuildConfig (T212)
     const sf = ts.createSourceFile(name, fs.readFileSync(path.join(root, name), "utf8"), ts.ScriptTarget.Latest, true, scriptKind(name));
     const visit = (node: ts.Node): void => {
       let key: string | undefined;
@@ -486,6 +487,22 @@ export const NEXT_CONFIG_LOADED_NAMES: readonly string[] = [
   ...(process.features.typescript ? ["next.config.mts"] : []),
 ];
 const NEXT_CONFIG_SEVERAL = `plusieurs fichiers de configuration lus par Next à la racine : Next n'en charge qu'un (le premier trouvé dans l'ordre ${NEXT_CONFIG_LOADED_NAMES.join(", ")}) — n'en garder qu'un, next.config.ts (T162)`;
+const nextConfigNotFile = (name: string) =>
+  `${name} n'est pas un fichier ordinaire (dossier, lien vers un dossier, lien cassé…) : Next ne peut pas le lire comme configuration — le supprimer ou le renommer (T212)`;
+
+/**
+ * Fichier, ou lien qui mène à un fichier (T212). Même test que la recherche de
+ * Next (`find-up` de `loadConfig` : `stat`, qui suit les liens, puis
+ * `isFile()`) : un dossier, un lien vers un dossier, un lien cassé ou un tube
+ * ne sont jamais chargés par Next, et le verrou ne les lit pas.
+ */
+function isFileOrLinkToFile(abs: string): boolean {
+  try {
+    return fs.statSync(abs).isFile();
+  } catch {
+    return false;
+  }
+}
 const POSTCSS_CONFIG_FILE = /^\.?postcss(rc|\.config)(\.[a-z]+)?$/i;
 const ROOT_SPECIAL_FILE = /^(instrumentation(-client)?|middleware|proxy)\.[a-z]+$/i;
 const STYLE_FILE = /\.(css|scss|sass|less)$/i;
@@ -819,7 +836,11 @@ export function checkBuildConfig(
   const violations: Violation[] = [];
   const add = (file: string, target: string, rule: string) => violations.push({ file, line: 0, target, rule });
 
-  const nextConfigs = fs.readdirSync(root).sort().filter((name) => NEXT_CONFIG_FILE.test(name));
+  const candidates = fs.readdirSync(root).sort().filter((name) => NEXT_CONFIG_FILE.test(name));
+  // T212 : un dossier (ou un lien cassé, vers un dossier…) à ce nom est refusé
+  // sans être lu ; Next l'ignore, il ne compte donc pas dans « plusieurs ».
+  const nextConfigs = candidates.filter((name) => isFileOrLinkToFile(path.join(root, name)));
+  for (const name of candidates) if (!nextConfigs.includes(name)) add(name, name, nextConfigNotFile(name));
   const loadedConfigs = nextConfigs.filter((name) => NEXT_CONFIG_LOADED_NAMES.includes(name));
   // T162 : plusieurs fichiers lus par Next → refus de ceux en trop (tous sauf
   // next.config.ts, le fichier du dépôt). Chacun reste contrôlé ci-dessous,
@@ -2055,6 +2076,9 @@ export function checkImportBoundaries(rootDir: string, options: BoundaryOptions)
     const file = queue[i]!;
     if (isTestFile(file, options)) continue;
     const abs = path.join(root, file);
+    // T212 : lien cassé (ou vers autre chose qu'un fichier) : déjà refusé par
+    // listSourceFiles (SYMLINK_RULE) ; le lire lèverait ENOENT.
+    if (!isFileOrLinkToFile(abs)) continue;
     const usages = collectUsages(file, fs.readFileSync(abs, "utf8"));
     for (const usage of usages) {
       if (usage.kind === "syntax") {
