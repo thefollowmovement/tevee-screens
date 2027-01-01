@@ -2,7 +2,6 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
-
 ## 2027-01-01 12:05 — Session automatique
 - Point de départ : deux tickets « En cours » repris en premier, comme le veut le manuel : **T207** (il ne manquait que ma vérification complète et la fusion) et **T206** (relecture et QA de son tour 2).
 - Tickets fusionnés : **aucun** cette fois. Rien n'est cassé, et les deux sujets ont maintenant l'accord du relecteur et de la QA. Il ne reste qu'à finir une vérification complète avant de fusionner (voir plus bas).
