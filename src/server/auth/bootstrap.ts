@@ -1,7 +1,7 @@
 // Création (ou remise à zéro du mot de passe) d'un compte admin par le script
 // `npm run create-admin`. Accès système à la base : réservé aux scripts.
 import "server-only";
-import { eq, sql } from "drizzle-orm";
+import { eq, getTableColumns, sql } from "drizzle-orm";
 import type { Database } from "@/server/db";
 import { users } from "@/server/db/schema";
 import { ensurePgliteParentDir } from "@/server/db/pglite-dir";
@@ -143,8 +143,14 @@ export async function upsertAdmin(db: Database, input: CreateAdminInput): Promis
     // près ; s'il y en a plusieurs, on refuse plutôt que d'en choisir un.
     // Tout compte que la remise en forme heurterait dans l'index
     // (`lower(email)` égal à l'adresse propre) est trouvé ici aussi.
+    // Pas d'index sur `lower(btrim(...))` : toute la table est lue, ce qui
+    // reste acceptable pour une commande rare lancée à la main.
+    // `storedHex` : octets exacts de l'adresse en base. La lecture de PGlite
+    // enlève un U+FEFF de tête de la valeur texte relue ; sans ces octets, une
+    // adresse « \ufeff » + adresse propre paraîtrait déjà propre et ne serait
+    // jamais corrigée (constat QA T200).
     const found = await tx
-      .select()
+      .select({ ...getTableColumns(users), storedHex: sql<string>`encode(convert_to(${users.email}, 'UTF8'), 'hex')` })
       .from(users)
       .where(eq(sql`lower(btrim(${users.email}, ${STORED_EMAIL_TRIM_CHARS}))`, email))
       .limit(2)
@@ -160,7 +166,8 @@ export async function upsertAdmin(db: Database, input: CreateAdminInput): Promis
       // autour (retouche à la main de la base) empêcherait la connexion : on
       // remet celle de CE compte en forme (seul compte trouvé, donc aucun
       // conflit avec l'index unique).
-      const reformatted = existing.email !== email;
+      const storedEmail = Buffer.from(existing.storedHex, "hex").toString("utf8");
+      const reformatted = storedEmail !== email;
       if (reformatted) await tx.update(users).set({ email }).where(eq(users.id, existing.id));
       await storePasswordHash(tx, existing.id, hash);
       await writeAudit(tx, { userId: existing.id, role: "admin", clientId: null }, {
@@ -168,10 +175,10 @@ export async function upsertAdmin(db: Database, input: CreateAdminInput): Promis
         targetType: "user",
         targetId: existing.id,
         clientId: null,
-        details: reformatted ? { via: "create-admin", previousEmail: existing.email, email } : { via: "create-admin" },
+        details: reformatted ? { via: "create-admin", previousEmail: storedEmail, email } : { via: "create-admin" },
       });
       const result: CreateAdminResult = { userId: existing.id, created: false, active: existing.active };
-      if (reformatted) result.previousEmail = existing.email;
+      if (reformatted) result.previousEmail = storedEmail;
       return result;
     }
     const [row] = await tx.insert(users).values({ email, name, role: "admin" }).returning();

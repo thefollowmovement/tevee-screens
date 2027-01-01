@@ -109,6 +109,9 @@ describe("T200 — upsertAdmin sur une adresse enregistrée avec des espaces aut
     ["tabulation et retour à la ligne", `\t${CLEAN}\r\n`],
     ["espace insécable", `\u00a0${CLEAN}`],
     ["majuscules et espaces", " Mehdi.Admin@Example.com "],
+    // PGlite enlève un U+FEFF de tête à la relecture : l'adresse est relue par ses octets.
+    ["un seul U+FEFF devant, reste propre", `\ufeff${CLEAN}`],
+    ["un seul U+FEFF devant, majuscules", "\ufeffMehdi.Admin@Example.com"],
   ])("%s : même compte retrouvé, adresse remise propre, connexion réussie, audit avec l'ancienne adresse", async (_label, stored) => {
     const legacy = await insertAdmin(stored);
     const result = await upsertAdmin(handle.db, { email: "Mehdi.Admin@Example.com", password: PASSWORD });
@@ -127,6 +130,18 @@ describe("T200 — upsertAdmin sur une adresse enregistrée avec des espaces aut
       details: { via: "create-admin", previousEmail: stored, email: CLEAN },
     });
     expect(JSON.stringify(audit)).not.toContain(PASSWORD);
+  });
+
+  it("U+FEFF devant : la phrase dit « sans espaces » (et « en minuscules » s'il y a des majuscules)", async () => {
+    const plain = await insertAdmin(`\ufeff${CLEAN}`);
+    const fixed = await upsertAdmin(handle.db, { email: CLEAN, password: PASSWORD });
+    expect(fixed.userId).toBe(plain.id);
+    expect(describeEmailFix(fixed.previousEmail!, CLEAN)).toBe(
+      `L'adresse enregistrée pour ce compte était «\u00a0${CLEAN}\u00a0», avec des espaces autour\u00a0: elle a été remise sans espaces (${CLEAN}) pour que la connexion marche.`,
+    );
+    expect(describeEmailFix("\ufeffMehdi.Admin@Example.com", CLEAN)).toBe(
+      `L'adresse enregistrée pour ce compte était «\u00a0Mehdi.Admin@Example.com\u00a0», avec des espaces autour\u00a0: elle a été remise en minuscules et sans espaces (${CLEAN}) pour que la connexion marche.`,
+    );
   });
 
   it("adresse déjà propre, ou compte créé : pas d'ancienne adresse dans le résultat", async () => {
