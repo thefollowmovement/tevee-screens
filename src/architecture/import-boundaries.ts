@@ -955,12 +955,14 @@ const SHELL_SPECIAL_CHAR = /['"\\$`*?[\]{}]|[^\x20-\x7e]/u;
  * `--experimental-default-config-file` (Node 22.24 : lit `node.config.json`)
  * et `--userconfig` (npm) lisent un fichier de réglages qui peut contenir
  * `NODE_OPTIONS=--import=…`, `"nodeOptions": { "import": … }` ou
- * `node-options=…` (T158) ; `--globalconfig` (npm) aussi (T206).
+ * `node-options=…` (T158) ; `--globalconfig` (npm) aussi (T206). npm lit
+ * aussi ces deux options écrites avec un seul tiret (`-userconfig=…`, T206,
+ * tour 2) ; les abréviations (`--usercon=…`) restent une limite connue.
  * `-r` est traité à part (voir `hasForbiddenShortR`).
  * Groupe 1 ou 2 : le nom trouvé, repris dans le message.
  */
 const LOADER_HOOK =
-  /(NODE_OPTIONS)|(?:^|[\s"'=<>|&;()])(--require|--import|--loader|--experimental-loader|--test-reporter|--env-file-if-exists|--env-file|--experimental-config-file|--experimental-default-config-file|--userconfig|--globalconfig)(?:[\s"'=<>|&;()]|$)/;
+  /(NODE_OPTIONS)|(?:^|[\s"'=<>|&;()])(--require|--import|--loader|--experimental-loader|--test-reporter|--env-file-if-exists|--env-file|--experimental-config-file|--experimental-default-config-file|-{1,2}userconfig|-{1,2}globalconfig)(?:[\s"'=<>|&;()]|$)/;
 
 /**
  * Variables d'environnement de npm qui choisissent un fichier de réglages
@@ -1025,6 +1027,9 @@ const CHANGE_DIR = /(?:^|[\s"'=<>|&;()])(cd|pushd)(?:[\s"'=<>|&;()]|$)/;
  */
 const ENV_COMMAND = /(?:^|[\s"'=<>|&;()])(?:[^\s"'=<>|&;()]*\/)?env(?=[\s"'=<>|&;()]|$)/g;
 
+/** Mot de commande `env` (ou chemin qui finit par `/env`) dans une liste de mots. */
+const ENV_WORD = /^(?:.*\/)?env$/;
+
 /**
  * Fin des options de `env` : un séparateur du shell (`;`, `(`, `)`, `&&`,
  * `||`, `|`, `&`). Un `&` ou un `|` collé juste après `<` ou `>`, et `&>`
@@ -1034,6 +1039,9 @@ const ENV_OPTIONS_END = /[;()]|(?<![<>])[&|](?!>)/;
 
 /** Redirection seule, dont la cible est le mot suivant (`>`, `2>`, `>>`, `<`, `>&`, `&>`, `>|`…). */
 const REDIRECT_ALONE = /^\d*(?:[<>]{1,2}|<>|[<>]&|&>{1,2}|>\|)$/;
+
+/** Raison du refus d'un changement de dossier (`cd`, `pushd`, `env -C`) à côté du mot exact. */
+const OTHER_DIR_WHY = "interdit avec --env-file-if-exists=.env.local (le fichier lu serait celui d'un autre dossier)";
 
 /** Ce que la règle a trouvé (`found`) et, si besoin, pourquoi c'est refusé (`why`). */
 type LoaderHook = { found: string; why?: string };
@@ -1068,9 +1076,9 @@ function findLoaderHook(command: string): LoaderHook | null {
       return { found: ".env.local", why: "seul le mot exact --env-file-if-exists=.env.local peut citer ce fichier (un script pourrait l'écrire avant de le lire)" };
     }
     const cd = readsEnvLocal ? CHANGE_DIR.exec(text) : null;
-    if (cd) return { found: cd[1]!, why: "interdit avec --env-file-if-exists=.env.local (le fichier lu serait celui d'un autre dossier)" };
+    if (cd) return { found: cd[1]!, why: OTHER_DIR_WHY };
     const envCd = readsEnvLocal ? envChangesDir(text) : null;
-    if (envCd !== null) return { found: envCd, why: "interdit avec --env-file-if-exists=.env.local (le fichier lu serait celui d'un autre dossier)" };
+    if (envCd !== null) return { found: envCd, why: OTHER_DIR_WHY };
   }
   return null;
 }
@@ -1081,9 +1089,12 @@ function findLoaderHook(command: string): LoaderHook | null {
  * option : `env FOO=1 tar -C x` ne change pas de dossier). Trouvé : `-C` dans
  * un groupe d'options courtes (`-C docs`, `-Cdocs`, `-iC docs`), ou
  * `--chdir` et ses abréviations (`--c`, `--ch`…, avec ou sans `=`). Les
- * arguments de `-u` / `--unset` sont sautés ; celui de `-S` / `--split-string`
- * est relu comme des options (env le découpe et le lit ainsi). Les
- * redirections (`>log`, `2> log`) sont sautées. Rend `env <option>` ou null.
+ * arguments de `-u` / `--unset` et `-a` / `--argv0` (coreutils 9.5) sont
+ * sautés ; celui de `-S` / `--split-string` est relu comme des options (env le
+ * découpe et le lit ainsi). Un mot `env` (ou `…/env`) rencontré comme commande
+ * relance la lecture des options (`env -Senv -C docs` : le second env change de
+ * dossier, tour 2). Les redirections (`>log`, `2> log`) sont sautées. Rend
+ * `env <option>` ou null.
  * `tar -C`, `git -C`, `make -C` ne sont pas concernés (pas de mot `env`).
  */
 function envChangesDir(text: string): string | null {
@@ -1097,6 +1108,7 @@ function envChangesDir(text: string): string | null {
         continue;
       }
       if (/^\d*(?:[<>]|&>)/.test(word)) continue; // redirection collée à sa cible
+      if (ENV_WORD.test(word)) continue; // un second env lit ses propres options
       if (word === "--" || !word.startsWith("-") || word === "-") break;
       if (word.startsWith("--")) {
         const eq = word.indexOf("=");
@@ -1104,7 +1116,7 @@ function envChangesDir(text: string): string | null {
         const value = eq < 0 ? undefined : word.slice(eq + 1);
         const isPrefixOf = (long: string) => name.length >= 3 && long.startsWith(name);
         if (isPrefixOf("--chdir")) return `env ${word}`;
-        if (isPrefixOf("--unset") && value === undefined) words.shift();
+        if ((isPrefixOf("--unset") || isPrefixOf("--argv0")) && value === undefined) words.shift();
         if (isPrefixOf("--split-string")) {
           const arg = value ?? words.shift();
           if (arg) words.unshift(arg);
@@ -1114,7 +1126,7 @@ function envChangesDir(text: string): string | null {
       for (let i = 1; i < word.length; i++) {
         const c = word[i];
         if (c === "C") return `env ${word}`;
-        if (c === "u" || c === "S") {
+        if (c === "u" || c === "a" || c === "S") {
           const arg = word.slice(i + 1) || words.shift();
           if (c === "S" && arg) words.unshift(arg);
           break;

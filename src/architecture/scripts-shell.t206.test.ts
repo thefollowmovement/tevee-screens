@@ -14,10 +14,10 @@
 //   3. Lien symbolique versionné dont la cible s'appelle `.env*` : signalé,
 //      que la cible existe ou non. Un lien vers `README.md` ou `env.txt` ne
 //      l'est pas.
-//   4. Limite gardée (`it.fails`) : les formes à un seul tiret de npm
-//      (`-userconfig=`, `-globalconfig=`, vérifiées avec npm 10), de la même
-//      famille que les abréviations (`--usercon=`), laissées à la décision de
-//      Mehdi (point 4 de T110).
+//   4. Formes à un seul tiret de npm (`-userconfig=`, `-globalconfig=`,
+//      vérifiées avec npm 10) : refusées depuis le tour 2 (`it`, attentes
+//      inchangées). Les abréviations (`--usercon=`) restent une limite
+//      (décision de Mehdi, point 4 de T110).
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { builtinModules } from "node:module";
@@ -121,6 +121,13 @@ const ENV_CHDIR: [string, string][] = [
   [`env --unset=HOME --chdir=docs node ${WORD} ../scripts/x.mjs`, "env --chdir=docs"],
   [`env --chd=docs node ${WORD} ../scripts/x.mjs`, "env --chd=docs"],
   [`env -S-Cdocs node ${WORD} ../scripts/x.mjs`, "env -Cdocs"],
+  // Tour 2 : argument de -a / --argv0 (coreutils 9.5) sauté, second env relu.
+  [`env -a x -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  [`env -ax -Cdocs node ${WORD} ../scripts/x.mjs`, "env -Cdocs"],
+  [`env --argv0 x --chdir docs node ${WORD} ../scripts/x.mjs`, "env --chdir"],
+  [`env --argv0=x --chdir=docs node ${WORD} ../scripts/x.mjs`, "env --chdir=docs"],
+  [`env -Senv -i -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
+  [`env -S/usr/bin/env -Cdocs node ${WORD} ../scripts/x.mjs`, "env -Cdocs"],
   // Mot de commande env atteint autrement.
   [`/usr/bin/env -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
   [`nice env -C docs node ${WORD} ../scripts/x.mjs`, "env -C"],
@@ -149,6 +156,8 @@ const ENV_ACCEPTED: string[] = [
   // env sans changement de dossier : options d'env finies avant -C.
   `env -i node ${WORD} scripts/x.mjs`,
   `env -uC node ${WORD} scripts/x.mjs`,
+  `env -aC node ${WORD} scripts/x.mjs`,
+  `env --argv0 -C node ${WORD} scripts/x.mjs`,
   `env FOO=1 tar -C docs -tf a.tar && node ${WORD} scripts/x.mjs`,
   `env -- -C && node ${WORD} scripts/x.mjs`,
   // Sans le mot exact : comportement d'avant T206 (accepté, rien n'est lu).
@@ -187,6 +196,10 @@ const NPM_REFUSED: [string, string][] = [
   ["npm --globalconfig<docs/notes.txt run a", "--globalconfig"],
   // `_` lu comme `-` (même lecture que pour --userconfig).
   ["npm -_globalconfig=docs/notes.txt run a", "--globalconfig"],
+  // Un seul tiret (npm 10 les lit aussi), tour 2.
+  ["npm -userconfig docs/notes.txt run a", "-userconfig"],
+  ["npm -globalconfig docs/notes.txt run a", "-globalconfig"],
+  ["true&&npm -userconfig=docs/notes.txt run a", "-userconfig"],
   // Variables : minuscules, majuscules, casse mêlée (npm les lit toutes).
   ["npm_config_userconfig=docs/notes.txt npm run a", "npm_config_userconfig"],
   ["NPM_CONFIG_USERCONFIG=docs/notes.txt npm run a", "NPM_CONFIG_USERCONFIG"],
@@ -231,10 +244,10 @@ describe("T206 — voisins : acceptés", () => {
   });
 });
 
-describe("T206 — limite gardée : formes à un seul tiret de npm (famille des abréviations, décision de Mehdi)", () => {
+describe("T206 — formes à un seul tiret de npm : refusées depuis le tour 2", () => {
   const LIMITS = ["npm -userconfig=docs/notes.txt run a", "npm -globalconfig=docs/notes.txt run a"];
   const result = batch(LIMITS);
-  it.fails.each(LIMITS)("« %s » → devrait être refusé (limite connue, npm 10 lit ce fichier)", (commande) => {
+  it.each(LIMITS)("« %s » → devrait être refusé (npm 10 lit ce fichier ; refusé depuis le tour 2)", (commande) => {
     const v = hooks(result().get(commande) ?? []);
     expect(v, show(v)).toHaveLength(1);
   });
