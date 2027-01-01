@@ -266,6 +266,19 @@ const visible = (html: string) =>
     .replace(/[  ]/g, " ")
     .replace(/\s+/g, " ");
 
+/**
+ * Texte visible SANS normaliser les espaces (contrôle des insécables) : balises
+ * retirées comme `visible`, seuls les blancs ordinaires (espace, tabulation,
+ * retour à la ligne) regroupés ; U+00A0 et U+202F restent tels que rendus.
+ * Les scripts en ligne de React (pas du texte montré) sont retirés.
+ */
+const exactText = (html: string) =>
+  html
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, " ")
+    .replace(/<\/?(time|a|strong|span|code)\b[^>]*>/g, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/[ \t\r\n]+/g, " ");
+
 type Search = Record<string, string>;
 const page = (load: () => Promise<{ default: (props: never) => Promise<ReactElement> }>, params: Search = {}, searchParams: Search = {}) =>
   render(async () =>
@@ -910,5 +923,29 @@ describe("T16c1 : admin en français, textes d'avant", () => {
     expect(drifts).toContain("Le média « Promo midi » publié manque dans la playlist (1 sur 2).");
     expect(drifts).toContain("Revérifié à 10:30 : 1 écart toujours présent.");
     expect(drifts).toContain("Depuis le 26/11/2026 10:30 (heure de Paris) · depuis 1 h");
+  });
+
+  it("écarts avec Xibo : espaces insécables du texte rendu, sans normalisation (FR et EN)", async () => {
+    await adminIn("fr");
+    const fr = exactText(await driftsPage());
+    expect(fr).toContain("Rien n'est corrigé tout seul\u00a0: chaque écart est à traiter dans Xibo ou en republiant l'écran.");
+    expect(fr).toContain("Client\u00a0: Le Comptoir");
+    expect(fr).toContain("Le média «\u00a0Promo midi\u00a0» publié manque dans la playlist (1 sur 2).");
+    // Nom lu du bouton (texte réservé aux lecteurs d'écran).
+    expect(fr).toContain("Revérifier\u00a0: Vitrine");
+    expect(fr).toContain("Revérifié à 10:30\u00a0: 1 écart toujours présent.");
+    // Aucune espace ordinaire devant « : ; ? ! » dans le texte rendu.
+    expect(fr).not.toMatch(/ [:;?!]/);
+    await adminIn("en");
+    const en = exactText(await driftsPage());
+    expect(en).toContain("Since Nov 26, 2026, 10:30\u00a0AM (Paris time) · for 1 hr");
+    expect(en).toContain("Checked again at 10:30\u00a0AM: 1 difference still there.");
+    // Plus aucun écart ouvert.
+    await f.handle.db.delete(alerts);
+    await f.handle.db.delete(jobs);
+    await adminIn("fr");
+    const none = exactText(await driftsPage());
+    expect(none).toContain("Aucun écart\u00a0: Xibo correspond à ce que Tevee a publié.");
+    expect(none).not.toMatch(/ [:;?!]/);
   });
 });
