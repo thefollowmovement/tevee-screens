@@ -7,20 +7,22 @@
 //   2. `cd` caché dans le même script : `pushd`, sous-shell, collé à `;` ou
 //      `&&`, `CDPATH=… cd` : refusés. Faux refus et acceptés voisins.
 //   3. Changer de dossier SANS le mot `cd` : `env -C`, `env --chdir=`
-//      (`find … -execdir` est impossible : il faut `{}` ou `;` protégé),
-//      acceptés aujourd'hui ; preuve que le `.env.local` d'un autre dossier
-//      est lu. Pas un contournement à lui seul : il faut un `.env.local` dans
-//      ce dossier, qui ne peut être ni versionné (règle des `.env*`) ni nommé
-//      par un script ; seule une fabrication par un programme (limite (d),
-//      `tar`) le dépose → `it.fails`. Et `npm --prefix docs run x` lance le
+//      (`find … -execdir` est impossible : il faut `{}` ou `;` protégé) ;
+//      preuve que le `.env.local` d'un autre dossier est lu. Pas un
+//      contournement à lui seul : il faut un `.env.local` dans ce dossier, qui
+//      ne peut être ni versionné (règle des `.env*`) ni nommé par un script ;
+//      seule une fabrication par un programme (limite (d), `tar`) le dépose.
+//      `env -C` et `env --chdir=` sont refusés depuis T206 (`it`, attentes
+//      inchangées). Et `npm --prefix docs run x` lance le
 //      script d'un package.json de sous-dossier, que la règle ne lit pas
 //      (famille « fichier qui relance Node », point 4) → `it.fails`.
 //   4. Lien symbolique versionné `docs/e -> ../.env.local` : le script
 //      `cat docs/notes.txt >docs/e && node --env-file-if-exists=.env.local …`
 //      ne cite pas `.env.local` et charge le module (prouvé). Le lien est
-//      signalé quand `.env.local` est absent (cible absente : cas de la CI et
-//      des sessions automatiques), pas quand l'exploitant a un `.env.local`
-//      → `it.fails` (non bloquant : le contrôle normal le voit).
+//      signalé que `.env.local` soit absent (cible absente : cas de la CI et
+//      des sessions automatiques) ou présent (poste de l'exploitant) : depuis
+//      T206, tout lien vers un fichier `.env*` est signalé (`it`, attente
+//      inchangée).
 // Les preuves n'utilisent que ln, cat, cp, mkdir dans un dossier temporaire
 // (jamais rm).
 import { spawnSync } from "node:child_process";
@@ -219,7 +221,7 @@ describe("T158 QA2 — voisins sans cd ni autre .env.local : acceptés", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 3. Changer de dossier sans le mot cd : accepté aujourd'hui (limite (d)).
+// 3. Changer de dossier sans le mot cd : env -C / --chdir refusés depuis T206.
 // ---------------------------------------------------------------------------
 
 describe("T158 QA2 — changer de dossier sans cd : le .env.local d'un autre dossier est lu", () => {
@@ -255,7 +257,7 @@ describe("T158 QA2 — changer de dossier sans cd : le .env.local d'un autre dos
     "env --chdir=docs node --env-file-if-exists=.env.local ../scripts/x.mjs",
   ];
   const result = batch(HIDDEN_CD);
-  it.fails.each(HIDDEN_CD)("« %s » → devrait être refusé (limite (d) : il faut un .env.local fabriqué)", (commande) => {
+  it.each(HIDDEN_CD)("« %s » → devrait être refusé (limite (d) : il faut un .env.local fabriqué ; refusé depuis T206)", (commande) => {
     const v = result().get(commande) ?? [];
     expect(v.length, show(v)).toBeGreaterThan(0);
   });
@@ -304,7 +306,7 @@ describe("T158 QA2 — lien symbolique docs/e -> ../.env.local", () => {
     expect(v.filter((x) => x.file === "docs/e"), show(v)).not.toEqual([]);
   });
 
-  it.fails("avec le .env.local de l'exploitant présent : le lien devrait aussi être signalé (il ne l'est pas)", () => {
+  it("avec le .env.local de l'exploitant présent : le lien devrait aussi être signalé (signalé depuis T206)", () => {
     const v = checkScripts({ a: COMMANDE }, (root) => {
       fs.mkdirSync(path.join(root, "docs"), { recursive: true });
       fs.writeFileSync(path.join(root, ".env.local"), "APP_TIMEZONE=Europe/Paris\n");
