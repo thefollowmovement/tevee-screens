@@ -14,7 +14,11 @@
 // - Désactiver / réactiver (`deactivateMember`, `reactivateMember`) : voir
 //   `teamRepository` (sessions fermées, ni soi-même ni le dernier compte actif).
 // Les écritures et l'audit sont faits par la garde (`repositories/team.ts`).
-// `create-admin` (bootstrap.ts) reste inchangé.
+// `create-admin` (bootstrap.ts) : depuis T202, il marque remplacée l'invitation
+// encore ouverte du compte dont il pose le mot de passe ; la liste la montre
+// « annulée » (dernière invitation remplacée). Une invitation restée ouverte
+// avant T202 (mot de passe posé, invitation non remplacée) est montrée
+// « annulée » aussi (règle du tour 2, plus bas).
 import "server-only";
 import { and, asc, desc, eq, isNull, max, sql } from "drizzle-orm";
 import { isLocale, type Locale } from "@/i18n";
@@ -125,8 +129,10 @@ export function createTeamService(deps: { db: Database; auth: Auth; secret: stri
         const self = r.id === ctx.userId;
         const hasPassword = r.hasPassword === true;
         const othersLeft = canSignIn - (r.active && hasPassword ? 1 : 0);
-        // Tour 2 : mot de passe posé sans acceptation (`create-admin`) → l'invitation
-        // est fermée (lien refusé, e-mail jamais envoyé) : montrée « annulée ».
+        // Tour 2 : mot de passe posé sans acceptation (`create-admin` avant T202,
+        // qui ne marquait pas l'invitation) → l'invitation est fermée (lien refusé,
+        // e-mail jamais envoyé) : montrée « annulée ». Depuis T202, `create-admin`
+        // la marque remplacée : elle est déjà « annulée » (`summarizeInvitations`).
         const found = latest.get(r.id) ?? null;
         const invitation: InvitationSummary | null =
           found && hasPassword && found.state !== "acceptee" && found.state !== "annulee"

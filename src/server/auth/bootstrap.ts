@@ -1,9 +1,9 @@
 // Création (ou remise à zéro du mot de passe) d'un compte admin par le script
 // `npm run create-admin`. Accès système à la base : réservé aux scripts.
 import "server-only";
-import { eq, getTableColumns, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import type { Database } from "@/server/db";
-import { users } from "@/server/db/schema";
+import { invitations, users } from "@/server/db/schema";
 import { ensurePgliteParentDir } from "@/server/db/pglite-dir";
 import { checkPersistentDatabaseUrl, DatabaseConfigError } from "@/server/db/database-url";
 import { lateDatabaseMessage, readPostgresMigrationState } from "@/server/db/migration-state";
@@ -170,6 +170,15 @@ export async function upsertAdmin(db: Database, input: CreateAdminInput): Promis
       const reformatted = storedEmail !== email;
       if (reformatted) await tx.update(users).set({ email }).where(eq(users.id, existing.id));
       await storePasswordHash(tx, existing.id, hash);
+      // T202 : une invitation encore ouverte de CE compte (ni acceptée, ni
+      // remplacée) est fermée dans la même transaction, comme les autres
+      // remplacements (renvoi, mot de passe initial) : le worker ne l'envoie
+      // plus et ne la passe plus en « échec » à son expiration. La page Équipe
+      // la montre « annulée » (dernière invitation remplacée, `summarizeInvitations`).
+      await tx
+        .update(invitations)
+        .set({ replacedAt: sql`now()`, linkCiphertext: null })
+        .where(and(eq(invitations.userId, existing.id), isNull(invitations.usedAt), isNull(invitations.replacedAt)));
       await writeAudit(tx, { userId: existing.id, role: "admin", clientId: null }, {
         action: "user.password_reset",
         targetType: "user",

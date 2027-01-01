@@ -34,6 +34,7 @@ export const fr = {
   "invitation.loading": "Vérification du lien…",
   "invitation.heading": "Bienvenue",
   "invitation.hello": "Bonjour {name}, choisissez votre mot de passe pour accéder à vos écrans.",
+  "invitation.helloTeam": "Bonjour {name}, vous rejoignez l'équipe Tevee\u00a0: choisissez votre mot de passe pour accéder à l'administration de Tevee Screens.",
   "invitation.email": "Votre e-mail de connexion",
   "invitation.password": "Mot de passe",
   "invitation.passwordHelp": "{min} caractères au minimum.",
