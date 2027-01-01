@@ -22,8 +22,8 @@ import { hasForbiddenCharacters } from "@/server/text";
 import { writeAudit } from "../audit";
 import { assertIdentifier, requireGlobalAdmin, type AccessContext, type Executor } from "../context";
 import { AccessDeniedError, NotFoundError, ValidationError } from "../errors";
-import { requireEmailSending } from "../invitations";
 import { hidingDbError } from "../db-error";
+import { requireEmailSending } from "../email-availability";
 import { readPasswordHash } from "../password-storage";
 import { insertInvitation, isUniqueViolation, type InvitationSeed, type User } from "./users";
 

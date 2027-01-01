@@ -8,7 +8,8 @@ import { auditLog, clients, invitations, restaurants, screens, serviceState, use
 import { everything, requestHeadersFrom, type AuthFixture, createAuthFixture } from "./auth-test-helpers";
 import { AccessDeniedError, NotFoundError, ValidationError } from "./errors";
 import { reglerHorlogeBase } from "./horloge-test-helpers";
-import { createInvitationService, INVITATION_EMAIL_OFF, type InvitationService } from "./invitations";
+import { INVITATION_EMAIL_OFF } from "./email-availability";
+import { createInvitationService, type InvitationService } from "./invitations";
 import { hashInvitationToken, invitationLink, openInvitationToken } from "./invitation-token";
 import { storePasswordHash } from "./password-storage";
 import { hashPassword } from "./passwords";

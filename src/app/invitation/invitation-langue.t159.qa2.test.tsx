@@ -5,7 +5,8 @@
 // session est simulée. Matrice :
 //   personne sur ce navigateur : personne / commerçant FR / commerçant EN /
 //     admin FR ou EN entré dans l'espace d'un client ;
-//   cookie de langue : absent / fr / en / illisible (« de », vide) ;
+//   cookie de langue : absent / fr / en / illisible (« de », vide, « EN ») ;
+//     depuis T207, un cookie illisible compte comme absent ;
 //   invitation : fr / en ;
 // vérifie le contenu, le sélecteur, `<html lang>` (et sa valeur rendue au
 // démontage), le titre de l'onglet, la langue envoyée à l'acceptation ;
@@ -105,19 +106,22 @@ const COOKIES: { label: string; value: string | undefined; locale: Locale | null
   { label: "sans cookie", value: undefined, locale: null },
   { label: "cookie fr", value: "fr", locale: "fr" },
   { label: "cookie en", value: "en", locale: "en" },
-  { label: "cookie illisible « de »", value: "de", locale: "fr" },
-  { label: "cookie vide", value: "", locale: "fr" },
+  // T207 : un cookie qui n'est pas une langue connue (`isLocale`, casse comprise)
+  // compte comme absent (avant : choix du français).
+  { label: "cookie illisible « de »", value: "de", locale: null },
+  { label: "cookie vide", value: "", locale: null },
+  { label: "cookie « EN » (casse)", value: "EN", locale: null },
 ];
 const INVITATIONS: Locale[] = ["fr", "en"];
 
 const MATRIX = WHO.flatMap((who) =>
   COOKIES.flatMap((cookie) =>
     INVITATIONS.map((invitation) => {
-      // Règle attendue (brief T159 + tour 2) : cookie présent → sa langue ;
+      // Règle attendue (brief T159 + tour 2, T207) : cookie lisible → sa langue ;
       // sinon, une fois le lien lu, celle de l'invitation.
       const expected: Locale = cookie.locale ?? invitation;
       // Avant la lecture du lien et dans le titre (côté serveur, le jeton est inconnu) :
-      // cookie présent → sa langue ; sinon la langue de la requête.
+      // cookie lisible → sa langue ; sinon la langue de la requête.
       const server: Locale = cookie.locale ?? accountLocale(who) ?? "fr";
       return { who, cookie, invitation, expected, server };
     }),
