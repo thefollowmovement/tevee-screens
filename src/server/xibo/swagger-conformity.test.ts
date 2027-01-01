@@ -79,8 +79,18 @@ function verifierTrace(t: XiboRequestTrace): string[] {
 let banc: Banc;
 const appelees = new Set<string>();
 
+/**
+ * T209 : délai de capture (et de collecte) du Xibo simulé volontairement long.
+ * Le scénario demande une capture puis vérifie qu'elle n'est « pas encore
+ * prête » (404) ; avec le délai court du banc (30 ms), une machine chargée
+ * dépassait ce délai entre les deux appels. Le scénario ne lit jamais de
+ * capture prête ni l'état « à jour » d'une collecte : rien d'autre n'en dépend.
+ * Les minuteries du simulé sont `unref` et effacées à l'arrêt.
+ */
+const DELAI_CAPTURE_MS = 60_000;
+
 beforeAll(async () => {
-  banc = await demarrerBanc();
+  banc = await demarrerBanc({}, { collectDelayMs: DELAI_CAPTURE_MS });
 });
 afterAll(async () => {
   await banc.mock.stop();
