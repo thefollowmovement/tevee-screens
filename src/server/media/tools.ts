@@ -7,6 +7,7 @@
 // l'appelant se rabat sur le fichier d'origine (sans vignette).
 import { spawn } from "node:child_process";
 import { open } from "node:fs/promises";
+import { removeLoneSurrogates } from "@/server/text";
 import type { MediaFormat, MediaKind } from "./formats";
 import { readMediaToolPaths } from "./tool-paths";
 
@@ -74,7 +75,8 @@ export async function runTool(command: string, args: readonly string[], options:
  * sortie d'erreur (2 000 caractères au plus ; `stderrTruncated` : le début a
  * été perdu). Code de sortie non nul : erreur. La sortie d'erreur est lue en
  * UTF-8 d'un seul tenant (T163) : un caractère coupé entre deux morceaux
- * reste entier (jamais de caractère de remplacement U+FFFD).
+ * reste entier (jamais de caractère de remplacement U+FFFD) ; une moitié
+ * d'emoji laissée en tête par la coupe est retirée (T213).
  */
 export function runToolDetailed(
   command: string,
@@ -111,8 +113,12 @@ export function runToolDetailed(
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (chunk: string) => {
       const merged = stderr + chunk;
-      if (merged.length > 2000) stderrTruncated = true;
-      stderr = merged.slice(-2000);
+      if (merged.length > 2000) {
+        // La coupe peut tomber au milieu d'un emoji : la moitié restée en tête
+        // est retirée ici, une seule fois pour tous les refus (T213).
+        stderrTruncated = true;
+        stderr = removeLoneSurrogates(merged.slice(-2000));
+      } else stderr = merged;
     });
     child.on("error", (error) => {
       clearTimeout(timer);
@@ -375,7 +381,8 @@ export function recompressArgs(input: string, output: string, probe: Pick<MediaP
  * Une sortie d'erreur non vide (niveau « error ») signale un fichier abîmé,
  * même si ffmpeg a fini. Sortie coupée (`truncated`) : toujours un refus,
  * même si la fin gardée est vide (T163) ; son début, perdu, pouvait contenir
- * une vraie erreur.
+ * une vraie erreur. La moitié d'emoji laissée par la coupe est déjà retirée
+ * par `runToolDetailed` (T213).
  */
 function assertNoDecodeError(command: string, stderr: string, truncated: boolean): void {
   if (stderr !== "" || truncated) {

@@ -5,8 +5,9 @@
 //    mémoire en entier) et format reconnu par le CONTENU (premiers octets).
 // 2. Si ffprobe est disponible : le fichier doit être lisible (sinon refusé),
 //    image de 100 Mpx au plus, vidéo de 4096 × 2304 au plus ; une image doit
-//    se décoder sans erreur (ffmpeg ; PNG et WebP limités à leur structure). WebP animé refusé ; MOV (iPhone) accepté
-//    seulement si le serveur sait le convertir en MP4 (il le sera toujours).
+//    se décoder sans erreur (ffmpeg ; PNG et WebP limités à leur structure).
+//    WebP animé refusé ; MOV (iPhone) accepté seulement si le serveur sait le
+//    convertir en MP4 (il le sera toujours).
 // 3. Ligne `media` et sa tâche `upload_media` créées ensemble via la garde
 //    (client du contexte, une seule transaction, T83b), fichier rangé sous
 //    `media/<id>.<ext>` juste avant la validation. Vignette, recompression et

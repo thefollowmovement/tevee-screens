@@ -651,7 +651,7 @@ describe("QA T163 : UTF-8 à la frontière des 2000 caractères", () => {
     expect(r.stderrTruncated).toBe(false);
   });
 
-  it("1999 « a » + emoji : coupe signalée, emoji entier en fin ; LIMITE (écrite) emoji + 1999 « a » : demi-paire en tête, jamais U+FFFD ; refusés", async () => {
+  it("1999 « a » + emoji : coupe signalée, emoji entier en fin ; emoji + 1999 « a » : demi-paire de tête retirée (T213), jamais U+FFFD ; refusés", async () => {
     const atEnd = await emitting(splitInside(`${"a".repeat(1999)}\u{1F5BC}`, "\u{1F5BC}", 2), { pauseMs: 20 });
     const r1 = await runToolDetailed(atEnd, [], { timeoutMs: 20_000 });
     expect(r1.stderrTruncated).toBe(true);
@@ -659,9 +659,9 @@ describe("QA T163 : UTF-8 à la frontière des 2000 caractères", () => {
     const atHead = await emitting(splitInside(`\u{1F5BC}${"a".repeat(1999)}`, "\u{1F5BC}", 2), { pauseMs: 20 });
     const r = await runToolDetailed(atHead, [], { timeoutMs: 20_000 });
     expect(r.stderrTruncated).toBe(true);
-    expect(r.stderr).toHaveLength(2000);
-    expect(r.stderr.charCodeAt(0)).toBe(0xddbc); // demi-paire basse de U+1F5BC
-    expect(r.stderr.slice(1)).toBe("a".repeat(1999));
+    // La coupe laisse la demi-paire basse de U+1F5BC en tête : retirée (T213).
+    expect(r.stderr).toBe("a".repeat(1999));
+    expect(r.stderr.isWellFormed()).toBe(true);
     expect(r.stderr.includes("\ufffd")).toBe(false);
     const fake = atHead;
     for (const kind of ALL_KINDS) expect(await decodes(fake, kind), kind).toBe("refusé");
