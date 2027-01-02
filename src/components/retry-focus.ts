@@ -15,7 +15,10 @@ const currentAddress = () => `${location.pathname}${location.search}`;
 
 /** Appui sur « Réessayer » : retient quel bouton l'a lancé, pour `maxAgeMs` au plus. */
 export function rememberRetryFocus(maxAgeMs: number): void {
-  if (typeof document === "undefined") return;
+  if (typeof document === "undefined") {
+    pending = null; // T214 : sans page à lire, un essai retenu avant ne doit plus servir.
+    return;
+  }
   pending = {
     name: document.activeElement?.getAttribute(RETRY_FOCUS_ATTRIBUTE) ?? null,
     address: currentAddress(),
