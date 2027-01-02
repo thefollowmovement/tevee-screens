@@ -2,6 +2,29 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2027-01-02 00:05 — Session automatique
+- Point de départ : T212 et T213 « En cours » (travail de la session d'hier soir). T212 n'attendait plus que ma vérification complète ; T213 attendait un 2e tour de la QA et du relecteur. J'ai aussi préparé **T214** (nouveau ticket tiré de la section « T164 — reprises »).
+- Tickets fusionnés :
+  - **T212** (fusion d740411b, 1 tour) : rien ne change dans l'application. Si quelqu'un crée un **dossier** (ou un lien cassé) qui porte le nom d'un fichier de configuration de Next, comme `next.config.mjs`, le contrôle automatique du dépôt affiche maintenant un refus clair en français, au lieu de s'arrêter sur une erreur technique.
+  - **T213** (fusion 5e6fae88, 2 tours) : rien ne change pour un fichier accepté ou refusé. Quand ffmpeg écrit une très longue erreur, on n'en garde que la fin dans le journal technique ; cette coupe ne laisse plus de demi-emoji abîmé au début, quel que soit le refus. Tour 2 : la QA a mis ses 9 anciens tests au nouveau comportement (sans les affaiblir) et en a ajouté 10 ; le relecteur a **approuvé**, la QA a **validé**.
+  - Contrôles faits par moi avant la fusion, sur la branche réunie `integ/T212-T213-v2` (develop, T212 et T213), lancés sur une machine presque calme comme prévu : **toute la suite verte** (1 301 fichiers, 26 451 tests, vrai ffmpeg, 80 minutes). Lint, types et construction (`npm run build`) **verts**. L'arbre fusionné dans `develop` est identique à celui vérifié (seul le backlog a changé) ; l'architecture et l'hygiène ont été relancées dessus : vertes.
+- Ticket prêt, pas encore fusionné : **T214** (branche `feat/T214-retry-focus-reprises`, 1 tour) : rien ne change pour le commerçant. Petit nettoyage du retour du focus sur « Réessayer » (un essai retenu est oublié quand la page est calculée côté serveur) et une citation de test corrigée dans `docs/decisions.md`. Relecteur **approuvé**, QA **validée** (10 cas de plus, 4 défauts glissés exprès, tous vus). Il ne manque que ma vérification complète : elle prend 80 minutes et ne pouvait pas tenir dans cette session après celle de T212 et T213.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) J'ai arrêté à 155 fichiers la vérification de T212 seul, lancée en début de session, pour vérifier T212 et T213 d'un coup dès que T213 a eu ses deux accords (25 minutes après). Une seule vérification de 80 minutes au lieu de deux.
+  - (Chef) T164 — reprises : le point 3 (adresse comparée strictement) est un choix prudent voulu, non pris ; le point 4 est déjà dans le manuel.
+  - (Chef) Remarques non bloquantes : nouvelle section « T213 — reprises » du backlog (dont 5 caractères invisibles déjà présents dans `docs/decisions.md`, à vérifier).
+  - Toujours en attente de votre décision (pas urgent) : les mêmes que dans l'entrée précédente (client réactivé pendant une publication, vrai `next.config` obligatoire (T162, point 1), `--locale`/`--lc-ctype`, plafond d'essais pour un retrait de diffusion express, T30b, « dernière connexion », liste blanche des scripts de `package.json`, texte « Corrigez le point signalé plus haut », deux lectures de `tsx` dans `src/architecture`, un seul mot « Annulée »/« arrêtée » pour une diffusion express).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. (T212, T213, T214) Rien côté Xibo : T212 ne touche que le contrôle du dépôt, T213 seulement le journal technique, T214 seulement le focus dans le navigateur.
+  2. (T164, toujours ouvert, dans un vrai navigateur) Sur une page en panne, appuyez sur « Réessayer » au clavier : si ça échoue encore, le focus doit revenir sur « Réessayer ». Si possible, essayez aussi sous Safari, et en mettant l'ordinateur en veille pendant l'essai.
+  3. (T163, toujours ouvert) Si vous en avez l'occasion : envoyez sur un vrai écran une image WebP un peu particulière (taille annoncée impaire, avec l'octet de complément ; je peux en préparer une si vous le demandez). Dites-nous si l'écran l'affiche.
+  4. (T211, toujours ouvert) Créez une diffusion express avec un visuel et arrêtez-la avant son début. Essayez tout de suite de supprimer ce visuel : le refus doit dire « (arrêtée, pas encore retirée des écrans) ». Quelques minutes plus tard, la suppression doit passer.
+  5. (T206, T208, toujours ouvert) Sur le serveur : `ls -l /bin/sh` (on attend `dash`) et `env --version`.
+  6. (T159, toujours ouvert) La langue choisie sur la page de connexion doit l'emporter sur celle d'une invitation reçue plus tard dans le même navigateur ; `/invitation%2F…` ne doit pas partir dans l'en-tête Referer.
+  7. (T142, toujours ouvert) Sur la base de production, `SHOW server_encoding;` doit répondre `UTF8`.
+- Prochain ticket : **T214** d'abord : vérification complète de `develop` + T214 sur une machine calme, puis fusion. Ensuite la section « T165 — reprises ».
+
 ## 2027-01-01 21:05 — Session automatique
 - Point de départ : plus rien « En cours » ni « À faire » de prêt. Comme le veut le manuel, j'ai transformé en tickets les deux plus anciennes sections « reprises » : « T162 — reprises » est devenue **T212**, « T163 — reprises » est devenue **T213**. Les deux ont été faits en même temps.
 - Tickets fusionnés : **aucun** cette fois. Rien n'est cassé : les deux tickets sont poussés sur leurs branches et seront repris en premier à la prochaine session.
