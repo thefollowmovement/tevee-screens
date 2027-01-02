@@ -7,6 +7,9 @@
 //     postgresCredentialsMisread) : vérifiées contre le pilote.
 // (3) checkMigrationsFolder : le message suit le dossier réellement utilisé
 //     (MIGRATIONS_FOLDER_FROM_ENV, calculé au chargement), pas la variable relue.
+// T219 : faux refus de la règle T169 et adresse coupée au `#` encore acceptée,
+//     figés comme limites ; adresses correctes de T120 lues dans
+//     src/test-utils/adresses-postgres-t120.ts.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -14,6 +17,7 @@ import path from "node:path";
 import postgres from "postgres";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkAdminDatabase } from "@/server/auth/bootstrap";
+import { ADRESSES_CORRECTES_T120 } from "@/test-utils/adresses-postgres-t120";
 import { requirePostgresUrl } from "./backup/common";
 import { createDatabase, resolveDatabaseTarget } from "./client";
 import { checkDatabaseUrl, checkPersistentDatabaseUrl, DatabaseConfigError } from "./database-url";
@@ -143,60 +147,9 @@ describe("tous les points d'entrée refusent postgres://gerant: (même règle, c
 });
 
 describe("adresses correctes déjà testées par T120 : toujours acceptées telles quelles", () => {
-  // Recopie de ACCEPTEES (database-url.t120.test.ts) et CORRECTES
-  // (database-url.t120.qa.test.ts) : un fichier de test ne s'importe pas.
-  const CORRECTES_T120 = [
-    "postgres://gerant:Mdp42@db.example.com:5432/base",
-    "postgresql://gerant:Mdp42@db.example.com:5432/base",
-    "postgres://gerant:Mdp#42@db.example.com:5432/base",
-    "postgres://ger#ant:Mdp42@db.example.com:5432/base",
-    "postgres://gerant:Mdp42@db.example.com:5432/base#note",
-    "postgres://gerant:Mdp42@db.example.com:5432/base?sslmode=require",
-    "postgres://gerant:Mdp42@db.example.com:5432/base?options=a@b",
-    "postgres://db.example.com:5432/base?options=a@b",
-    "postgres://db.example.com?application_name=a@b",
-    "postgres://gerant:Mdp%2342@db.example.com:5432/base",
-    "postgres://gerant:Mdp%3F4%2F2@db.example.com:5432/base",
-    "postgres://gerant:Mdp@42@db.example.com:5432/base",
-    "postgres://gerant:Mdp42@h1.example.com:5432,h2.example.com:5433/base",
-    "postgres://h1.example.com:5432,h2.example.com/base",
-    "postgres://gerant@db.example.com/base",
-    "postgres://db.example.com:5432/base",
-    "postgres://localhost",
-    "postgres://localhost:5432",
-    "postgres://localhost:/base",
-    "postgres://gerant:Mdp42@[::1]:5432/base",
-    "postgres://::1/base",
-    "postgres:///base?host=/var/run/postgresql",
-    "postgres://gerant@%2Fvar%2Frun%2Fpostgresql/base",
-    "postgres://gerant:@db.example.com/base",
-    "postgres://gerant:Mdp:42@db.example.com/base",
-    "postgres://gerant:Mdp42=@db.example.com/base",
-    "postgres://tevee:abc@localhost:5432/tevee?sslmode=require",
-    "postgres://tevee:abc@h1.example.com,h2.example.com/tevee?target_session_attrs=read-write",
-    "postgres://tevee:abc@[2001:db8::1]:5432/tevee",
-    "postgres://tevee:abc@[2001:db8::1],[2001:db8::2]:5433/tevee",
-    "postgres://tevee@/tevee?host=/var/run/postgresql",
-    "postgres://tevee:abc@/tevee?host=/var/run/postgresql",
-    "postgres://tevee:abc@localhost/tevee?options=-c%20search_path%3Dpublic",
-    "postgres://tevee:abc@localhost/tevee?options=-c search_path=public",
-    "postgres://tevee@localhost/tevee",
-    "postgres://tevee:@localhost/tevee",
-    "postgres://:abc@localhost/tevee",
-    "postgres://tevee:abc@localhost:5432/",
-    "postgres://tevee:abc@localhost:5432/tevee?",
-    "postgres://tevee:abc@db_1.example.com:5432/tevee",
-    "postgres://Tevee:ABC@LOCALHOST/Tevee",
-    "postgres://tevee:abc@localhost/tevee?application_name=x:y@z",
-    "postgres://tevee:abc%40def@localhost/tevee",
-    "postgres://user.name:p-a_s.s~1@localhost/tevee",
-    "postgres://tevee:abc@localhost/tevee#note:x@y",
-    "postgres://127.0.0.1:5432/tevee",
-    "postgres://[::1]/tevee",
-    "postgres://tevee:ab cd@localhost/tevee",
-    "postgres://localhost/base@2024",
-    "postgres://tevee@localhost/base@2024",
-  ];
+  // ACCEPTEES (database-url.t120.test.ts) et CORRECTES (database-url.t120.qa.test.ts) :
+  // liste partagée depuis T219 (src/test-utils/adresses-postgres-t120.ts), plus de copie à la main.
+  const CORRECTES_T120 = ADRESSES_CORRECTES_T120;
 
   it.each(CORRECTES_T120)("%s", (url) => {
     for (const nodeEnv of ["production", "development", "test", undefined]) {
@@ -242,6 +195,59 @@ describe("limites écrites (decisions.md, T169) : acceptées, mais mal lues par 
   it("refusée à tort, forme sans usage : postgres://localhost:", () => {
     expect(() => checkDatabaseUrl("postgres://localhost:", "production")).toThrow(MESSAGE);
   });
+});
+
+describe("T219 : limites précisées (decisions.md, commentaire de postgresCredentialsMisread)", () => {
+  const lu = (url: string) => {
+    const { host, user, pass, database } = postgres(url, { max: 1 }).options;
+    return { host, user, pass, database };
+  };
+
+  // Règle T169 : une adresse réduite à un ou plusieurs hôtes, sans `/`, `?` ni
+  // `@`, qui se termine par `:` est refusée (message des caractères spéciaux),
+  // même quand le pilote la lit bien (hôte voulu, port par défaut).
+  const FAUX_REFUS: [string, string[]][] = [
+    ["postgres://127.0.0.1:", ["127.0.0.1"]],
+    ["postgres://[::1]:", ["::1"]],
+    ["postgres://h1:5432,h2:", ["h1", "h2"]],
+    ["postgres://:", ["localhost"]],
+    ["postgres://%2Fvar%2Frun%2Fpostgresql:", ["/var/run/postgresql"]],
+  ];
+
+  it.each(FAUX_REFUS)("refusée à tort (limite) : %s, que le pilote lit bien", (url, hotes) => {
+    expect(lu(url).host).toEqual(hotes);
+    const attendu = erreurDe(() => checkDatabaseUrl(DEJA_REFUSEE, "production")).message;
+    const erreur = erreurDe(() => checkDatabaseUrl(url, "production"));
+    expect(erreur).toBeInstanceOf(DatabaseConfigError);
+    expect(erreur.message).toBe(attendu);
+  });
+
+  it("@ avant un # dans le mot de passe, ligne coupée au # : postgres://gerant:a@b acceptée, le pilote cherche le serveur « b »", () => {
+    const complete = "postgres://gerant:a@b#c@h/base";
+    // Entière (guillemets dans .env.local) : lue comme voulu, acceptée.
+    expect(lu(complete)).toEqual({ host: ["h"], user: "gerant", pass: "a@b#c", database: "base" });
+    expect(checkDatabaseUrl(complete, "production")).toBe(complete);
+    // Coupée au # par une vraie lecture de .env.local par Node.
+    const dossier = mkdtempSync(path.join(os.tmpdir(), "tevee-t219-env-"));
+    try {
+      const fichier = path.join(dossier, ".env.local");
+      writeFileSync(fichier, `DATABASE_URL=${complete}\n`);
+      const coupee = execFileSync(process.execPath, [`--env-file=${fichier}`, "-e", "process.stdout.write(process.env.DATABASE_URL)"], {
+        encoding: "utf8",
+        env: { PATH: process.env.PATH, NODE_ENV: "development" },
+      });
+      expect(coupee).toBe("postgres://gerant:a@b");
+      // Limite : acceptée (un @ reste avant le premier / ou ?), mais mal lue.
+      expect(checkDatabaseUrl(coupee, "production")).toBe(coupee);
+      expect(lu(coupee)).toMatchObject({ host: ["b"], user: "gerant", pass: "a" });
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  });
+
+  // `#` au DÉBUT de l'utilisateur (`postgres://#gerant:…` coupé en
+  // `postgres://`, accepté, le pilote se rabat sur localhost) : déjà figé par
+  // installation-reprises.t169.qa.test.ts (« non vue (hors T169) »).
 });
 
 describe("checkMigrationsFolder : le message suit le dossier réellement utilisé", () => {

@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import postgres from "postgres";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkAdminDatabase } from "@/server/auth/bootstrap";
+import { ACCEPTEES_T120 } from "@/test-utils/adresses-postgres-t120";
 import { requirePostgresUrl } from "./backup/common";
 import { createDatabase, resolveDatabaseTarget } from "./client";
 import { checkDatabaseUrl, checkPersistentDatabaseUrl, DatabaseConfigError } from "./database-url";
@@ -56,35 +57,8 @@ const REFUSEES: [string, string][] = [
   ["/ dans le mot de passe et paramètres après l'hôte", "postgres://gerant:Mdp/42@db.example.com/base?sslmode=require"],
 ];
 
-/** Adresses correctes (lues comme voulu par le pilote) : acceptées telles quelles. */
-const ACCEPTEES: [string, string][] = [
-  ["simple", "postgres://gerant:Mdp42@db.example.com:5432/base"],
-  ["postgresql://", "postgresql://gerant:Mdp42@db.example.com:5432/base"],
-  ["# lu correctement par le pilote (guillemets dans .env.local)", "postgres://gerant:Mdp#42@db.example.com:5432/base"],
-  ["# dans l'utilisateur, lu correctement", "postgres://ger#ant:Mdp42@db.example.com:5432/base"],
-  ["#… après l'hôte", "postgres://gerant:Mdp42@db.example.com:5432/base#note"],
-  ["?… après l'hôte", "postgres://gerant:Mdp42@db.example.com:5432/base?sslmode=require"],
-  ["@ dans un paramètre", "postgres://gerant:Mdp42@db.example.com:5432/base?options=a@b"],
-  ["@ dans un paramètre, sans utilisateur", "postgres://db.example.com:5432/base?options=a@b"],
-  ["@ dans un paramètre, sans base", "postgres://db.example.com?application_name=a@b"],
-  ["%23 encodé", "postgres://gerant:Mdp%2342@db.example.com:5432/base"],
-  ["%3F et %2F encodés", "postgres://gerant:Mdp%3F4%2F2@db.example.com:5432/base"],
-  ["@ dans le mot de passe (le dernier @ sépare)", "postgres://gerant:Mdp@42@db.example.com:5432/base"],
-  ["plusieurs hôtes", "postgres://gerant:Mdp42@h1.example.com:5432,h2.example.com:5433/base"],
-  ["plusieurs hôtes sans utilisateur", "postgres://h1.example.com:5432,h2.example.com/base"],
-  ["sans mot de passe", "postgres://gerant@db.example.com/base"],
-  ["sans utilisateur", "postgres://db.example.com:5432/base"],
-  ["hôte seul", "postgres://localhost"],
-  ["hôte et port seuls", "postgres://localhost:5432"],
-  ["port vide", "postgres://localhost:/base"],
-  ["IPv6 entre crochets", "postgres://gerant:Mdp42@[::1]:5432/base"],
-  ["IPv6 sans crochets", "postgres://::1/base"],
-  ["socket dans les paramètres", "postgres:///base?host=/var/run/postgresql"],
-  ["socket encodée", "postgres://gerant@%2Fvar%2Frun%2Fpostgresql/base"],
-  ["mot de passe vide", "postgres://gerant:@db.example.com/base"],
-  ["deux-points dans le mot de passe", "postgres://gerant:Mdp:42@db.example.com/base"],
-  ["= dans le mot de passe", "postgres://gerant:Mdp42=@db.example.com/base"],
-];
+/** Adresses correctes (lues comme voulu par le pilote) : acceptées telles quelles (liste partagée, T219). */
+const ACCEPTEES = ACCEPTEES_T120;
 
 describe("checkDatabaseUrl : caractères spéciaux dans les identifiants", () => {
   it.each(REFUSEES)("%s : refusée, message clair sans l'adresse", (_, url) => {

@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import postgres from "postgres";
 import { afterEach, describe, expect, it } from "vitest";
+import { CORRECTES_T120_QA } from "@/test-utils/adresses-postgres-t120";
 import { requirePostgresUrl } from "./backup/common";
 import { checkDatabaseUrl, checkPersistentDatabaseUrl, DatabaseConfigError } from "./database-url";
 import { describeDatabaseError } from "./migration-state";
@@ -75,44 +76,8 @@ const MDP = "Ab3dE9xY";
 const insertions = (c: string) => Array.from({ length: MDP.length + 1 }, (_, i) => MDP.slice(0, i) + c + MDP.slice(i));
 
 describe("adresses réelles correctes : acceptées telles quelles, lues comme voulu", () => {
-  const CORRECTES: [string, string, Partial<Lu>][] = [
-    ["sslmode", "postgres://tevee:abc@localhost:5432/tevee?sslmode=require", { host: ["localhost"], user: "tevee" }],
-    [
-      "plusieurs hôtes + target_session_attrs",
-      "postgres://tevee:abc@h1.example.com,h2.example.com/tevee?target_session_attrs=read-write",
-      { host: ["h1.example.com", "h2.example.com"], user: "tevee" },
-    ],
-    ["IPv6 complète", "postgres://tevee:abc@[2001:db8::1]:5432/tevee", { host: ["2001:db8::1"], user: "tevee" }],
-    [
-      "deux IPv6",
-      "postgres://tevee:abc@[2001:db8::1],[2001:db8::2]:5433/tevee",
-      { host: ["2001:db8::1", "2001:db8::2"], port: [5432, 5433] },
-    ],
-    ["socket, utilisateur seul", "postgres://tevee@/tevee?host=/var/run/postgresql", { host: ["/var/run/postgresql"], user: "tevee" }],
-    [
-      "socket, utilisateur et mot de passe",
-      "postgres://tevee:abc@/tevee?host=/var/run/postgresql",
-      { host: ["/var/run/postgresql"], user: "tevee", pass: "abc" },
-    ],
-    ["options encodées", "postgres://tevee:abc@localhost/tevee?options=-c%20search_path%3Dpublic", { host: ["localhost"], pass: "abc" }],
-    ["options non encodées", "postgres://tevee:abc@localhost/tevee?options=-c search_path=public", { host: ["localhost"], pass: "abc" }],
-    ["sans mot de passe", "postgres://tevee@localhost/tevee", { host: ["localhost"], user: "tevee", pass: "" }],
-    ["mot de passe vide", "postgres://tevee:@localhost/tevee", { host: ["localhost"], user: "tevee", pass: "" }],
-    ["mot de passe sans utilisateur", "postgres://:abc@localhost/tevee", { host: ["localhost"], pass: "abc" }],
-    ["base vide (barre finale)", "postgres://tevee:abc@localhost:5432/", { host: ["localhost"], database: "tevee" }],
-    ["point d'interrogation final", "postgres://tevee:abc@localhost:5432/tevee?", { host: ["localhost"], database: "tevee" }],
-    ["souligné dans l'hôte", "postgres://tevee:abc@db_1.example.com:5432/tevee", { host: ["db_1.example.com"] }],
-    ["majuscules (hôte, utilisateur, base)", "postgres://Tevee:ABC@LOCALHOST/Tevee", { host: ["LOCALHOST"], user: "Tevee", database: "Tevee" }],
-    ["@ et : dans application_name", "postgres://tevee:abc@localhost/tevee?application_name=x:y@z", { host: ["localhost"], user: "tevee" }],
-    ["@ encodé dans le mot de passe", "postgres://tevee:abc%40def@localhost/tevee", { pass: "abc@def" }],
-    ["points, tirets, tilde", "postgres://user.name:p-a_s.s~1@localhost/tevee", { user: "user.name", pass: "p-a_s.s~1" }],
-    ["#… après l'hôte, avec : et @", "postgres://tevee:abc@localhost/tevee#note:x@y", { host: ["localhost"], database: "tevee" }],
-    ["IPv4 sans utilisateur", "postgres://127.0.0.1:5432/tevee", { host: ["127.0.0.1"], port: [5432] }],
-    ["IPv6 sans utilisateur", "postgres://[::1]/tevee", { host: ["::1"] }],
-    ["espace dans le mot de passe", "postgres://tevee:ab cd@localhost/tevee", { host: ["localhost"], pass: "ab cd" }],
-    ["@ dans le nom de base, sans utilisateur ni port", "postgres://localhost/base@2024", { host: ["localhost"], database: "base@2024" }],
-    ["@ dans le nom de base, avec utilisateur", "postgres://tevee@localhost/base@2024", { user: "tevee", database: "base@2024" }],
-  ];
+  // Liste partagée (T219) : src/test-utils/adresses-postgres-t120.ts.
+  const CORRECTES = CORRECTES_T120_QA;
 
   it.each(CORRECTES)("%s", (_, url, attendu) => {
     expect(lu(url)).toMatchObject(attendu);
