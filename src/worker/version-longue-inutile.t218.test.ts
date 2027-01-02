@@ -11,7 +11,10 @@
 // Comme t168 : faux outils vidéo injectés (option `tools`, appelée au début de
 // la fabrication), Xibo simulé. Le « retrait » pendant la fabrication est
 // simulé en base (aucun chemin du commerçant ne rend ensuite la même diffusion
-// ou le même contenu enregistré) ; la « remise » est une vraie nouvelle demande.
+// ou le même contenu enregistré). La « remise » : en express, elle est aussi
+// simulée en base (statut remis à « active », compteur de demandes augmenté
+// comme le fait `markActiveExpressJob`) ; en campagne, c'est un vrai
+// `updateCampaign` avec le contenu enregistré remis en base.
 // Dates relatives au « maintenant » du banc : passe avec TEST_AVANCE_JOURS.
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -232,8 +235,9 @@ describe("T218 — diffusion express : la marque « fabrication faite » suffit 
     expect(before.payload[EXPRESS_VIDEO_KEY]).toMatchObject({ step: "done", mediaId: video.id });
     const requestsBefore = before.payload[EXPRESS_SYNC_REQUESTS_KEY];
 
-    // « Remise » peu après : la diffusion est de nouveau à l'antenne, et une nouvelle demande arrive
-    // (compteur de demandes changé : la file générale refait tout son passage, `chooseLoop` compris).
+    // « Remise » peu après, simulée en base : statut remis à « active » et compteur de demandes
+    // augmenté comme le fait `markActiveExpressJob` (la file générale refait tout son passage,
+    // `chooseLoop` compris).
     await b.handle.db.update(expressBroadcasts).set({ status: "active" }).where(eq(expressBroadcasts.id, broadcast.id));
     await b.handle.db
       .update(jobs)

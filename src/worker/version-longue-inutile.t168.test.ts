@@ -251,6 +251,7 @@ describe("T168 — campagne dont le design change pendant la fabrication", () =>
     // déjà retirée au moment du contrôle) : le journal des requêtes du Xibo simulé montre l'envoi
     // (`POST /api/library`) PUIS le retrait de CE média (`DELETE /api/library/{loop}`).
     const requests = b.mock.requests();
+    // Le premier `POST /api/library` est bien celui de la version longue : `uploads()` en compte exactement un plus haut.
     const sentAt = requests.findIndex((r) => r.method === "POST" && r.path === "/api/library");
     const removedAt = requests.findIndex((r) => r.method === "DELETE" && r.path === `/api/library/${loop}`);
     expect(sentAt).toBeGreaterThanOrEqual(0);
