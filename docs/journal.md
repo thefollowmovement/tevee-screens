@@ -2,6 +2,30 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2027-01-02 06:05 — Session automatique
+- Point de départ : rien « En cours » ni « À faire » de prêt. Comme le veut le manuel, j'ai transformé en tickets les plus anciennes sections « reprises » : « T166 — reprises » est devenue **T216**, « T167 — reprises » est devenue **T217**, puis « T168 — reprises » est devenue **T218**.
+- Tickets fusionnés :
+  - **T216** (fusion 527280de, 1 tour) : un petit changement visible par l'équipe. Quand un client est désactivé pendant une publication dont la liste était déjà arrivée dans Xibo, la page « ce qui est publié » est maintenant à jour (avant, elle pouvait encore afficher « modifications pas encore publiées »). Toujours **aucune écriture dans Xibo** pour un client désactivé. Le reste est du rangement de code (même comportement) et deux tests plus stricts. Relecteur **approuvé**, QA **validée** (16 tests de plus, 7 défauts glissés exprès, tous vus).
+  - **T217** (fusion 3d694f9c, 1 tour) : tests seulement, rien ne change dans l'application. Un test des « marques sous bail » donne maintenant un message clair quand il échoue, et un nouveau garde-fou de la QA lit le code comme TypeScript au lieu du texte brut. Relecteur **approuvé**, QA **validée**.
+  - Contrôles faits par moi avant la fusion, sur la branche réunie `integ/T216-T217` (develop + T216 + T217) : **toute la suite verte** (1 306 fichiers, 26 503 tests, vrai ffmpeg, 88 minutes, avec les assistants à côté), lint, types et construction **verts** ; les deux fichiers de tests ajoutés par la QA pendant la vérification ont été lancés à part avec l'architecture et l'hygiène : verts. L'arbre fusionné dans `develop` est identique à celui vérifié (seul le backlog a changé).
+- Ticket en cours, pas encore fusionné : **T218** (branche `feat/T218-version-longue-reprises`) : tests et documentation seulement. Tour 1 : QA **validée**, mais le relecteur a trouvé que la nouvelle note de `docs/decisions.md` disait plus que ce que le test prouve (le cas testé est simulé dans la base et ne peut pas arriver aujourd'hui par un vrai geste du commerçant). Le développeur a corrigé ces textes (tour 2). Reste à la prochaine session : relecture et QA du tour 2, vérification complète, fusion.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T216, point (2) : « exactement un collectNow » sur toute la période est impossible (il y en a 5 : 1 pour la publication, les autres pour l'arrêt puis la remise en service des écrans du client). L'ancienne attente est gardée et une attente exacte porte sur la seule publication. Accepté par le relecteur et la QA.
+  - (Chef) T166 — reprises, point 5 (la liste **actuelle** part à la réactivation, même modifiée sans « Publier ») : **à vous de décider**, non pris. T168 — reprises, point 1 (ne plus envoyer une version longue devenue inutile pendant sa fabrication) : changement de comportement, non pris ; point 4 (outil de test commun) : reste noté.
+  - (Chef) Remarques non bloquantes : nouvelles sections « T216 — reprises », « T217 — reprises », « T218 — reprises » du backlog.
+  - Toujours en attente de votre décision (pas urgent) : les mêmes que dans l'entrée précédente, plus le point 5 de T166 ci-dessus.
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. (T216) Lancez une publication pour un client dont l'écran tarde à répondre, et désactivez le client juste après l'envoi de la liste. Rouvrez son espace : la page ne doit plus afficher « modifications pas encore publiées » pour une liste qui est bien dans la playlist Xibo. Dans Xibo (journal d'audit de la playlist et du display group), aucune modification ni « collect now » ne doit être parti après la désactivation. Réactivez le client puis « Publier » : « Publié », sans widget en double dans la playlist.
+  2. (T217, T218) Rien côté Xibo : tests et documentation seulement.
+  3. (T164, toujours ouvert, dans un vrai navigateur) Sur une page en panne, appuyez sur « Réessayer » au clavier : si ça échoue encore, le focus doit revenir sur « Réessayer ». Si possible aussi sous Safari, et avec l'ordinateur mis en veille pendant l'essai.
+  4. (T163, toujours ouvert) Si vous en avez l'occasion : une image WebP un peu particulière sur un vrai écran (je peux la préparer si vous le demandez).
+  5. (T211, toujours ouvert) Diffusion express avec un visuel, arrêtée avant son début : la suppression immédiate du visuel est refusée avec « (arrêtée, pas encore retirée des écrans) », puis passe quelques minutes plus tard.
+  6. (T206, T208, toujours ouvert) Sur le serveur : `ls -l /bin/sh` (on attend `dash`) et `env --version`.
+  7. (T159, toujours ouvert) La langue choisie sur la page de connexion l'emporte sur celle d'une invitation reçue plus tard dans le même navigateur ; `/invitation%2F…` ne part pas dans l'en-tête Referer.
+  8. (T142, toujours ouvert) Sur la base de production, `SHOW server_encoding;` doit répondre `UTF8`.
+- Prochain ticket : **T218** d'abord (relecture et QA du tour 2, vérification complète sur une machine calme, fusion). Ensuite la section « T169 — reprises ».
+
 ## 2027-01-02 03:05 — Session automatique
 - Point de départ : T214 « En cours », n'attendait plus que ma vérification complète. Ensuite, nouveau ticket **T215**, tiré de la section « T165 — reprises » du backlog.
 - Tickets fusionnés :
