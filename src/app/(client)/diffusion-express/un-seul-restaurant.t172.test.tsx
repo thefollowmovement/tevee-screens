@@ -67,6 +67,29 @@ async function addScreen(clientId: string, name: string, restaurantId?: string |
   return row!;
 }
 
+/**
+ * Refus de la base : l'écriture doit échouer, et l'erreur (ou une de ses
+ * causes : drizzle enveloppe l'erreur de PGlite, qui porte `constraint`) rend
+ * les contraintes violées et les messages de chaque maillon.
+ */
+async function refusal(write: PromiseLike<unknown>): Promise<{ constraints: string[]; messages: string[] }> {
+  const outcome = await write.then(
+    () => ({ refused: false as const }),
+    (error: unknown) => ({ refused: true as const, error }),
+  );
+  expect(outcome.refused, "l'écriture aurait dû être refusée par la base").toBe(true);
+  const constraints: string[] = [];
+  const messages: string[] = [];
+  let e: unknown = outcome.refused ? outcome.error : undefined;
+  for (let depth = 0; typeof e === "object" && e !== null && depth < 5; depth++) {
+    const { constraint, message, cause } = e as { constraint?: unknown; message?: unknown; cause?: unknown };
+    if (typeof constraint === "string") constraints.push(constraint);
+    if (typeof message === "string") messages.push(message);
+    e = cause;
+  }
+  return { constraints, messages };
+}
+
 beforeAll(async () => {
   f = await createAuthFixture();
   state.handle = f.handle;
@@ -99,8 +122,12 @@ describe("T172 — un écran attribué a toujours un restaurant (base)", () => {
   it("client sans restaurant : aucun écran ne peut lui être attribué", async () => {
     const { db } = f.handle;
     const [orphan] = await db.insert(clients).values({ name: "Sans Restaurant", city: "Brest" }).returning();
-    await expect(addScreen(orphan!.id, "Orphelin")).rejects.toThrow();
-    await expect(addScreen(orphan!.id, "Orphelin", null)).rejects.toThrow();
+    // Le déclencheur ne trouve aucun restaurant : l'écran reste sans restaurant, la contrainte refuse.
+    for (const restaurantId of [undefined, null]) {
+      const { constraints, messages } = await refusal(addScreen(orphan!.id, "Orphelin", restaurantId));
+      expect(constraints).toEqual(["screens_restaurant_client_check"]);
+      expect(messages.join("\n")).toContain('new row for relation "screens" violates check constraint "screens_restaurant_client_check"');
+    }
     const ctx: AccessContext = { userId: f.ids.admin, role: "admin", clientId: null, actingAsClientId: orphan!.id };
     const data = await loadExpressPage(ctx, NOWS[0]![1]);
     // Rien à proposer : le formulaire montre « Aucun écran n'est encore relié… » (T61), pas des écrans sans restaurant.
@@ -111,8 +138,12 @@ describe("T172 — un écran attribué a toujours un restaurant (base)", () => {
   it("restaurant d'un autre client refusé ; restaurant qui a un écran impossible à supprimer", async () => {
     const { db } = f.handle;
     const [ofA] = await db.select().from(restaurants).where(eq(restaurants.clientId, f.ids.A));
-    await expect(addScreen(f.ids.B, "Intrus", ofA!.id)).rejects.toThrow();
-    await expect(db.delete(restaurants).where(eq(restaurants.id, restaurantB))).rejects.toThrow();
+    const intrus = await refusal(addScreen(f.ids.B, "Intrus", ofA!.id));
+    expect(intrus.constraints).toEqual(["screens_restaurant_client_fk"]);
+    expect(intrus.messages.join("\n")).toContain('insert or update on table "screens" violates foreign key constraint "screens_restaurant_client_fk"');
+    const suppression = await refusal(db.delete(restaurants).where(eq(restaurants.id, restaurantB)));
+    expect(suppression.constraints).toEqual(["screens_restaurant_client_fk"]);
+    expect(suppression.messages.join("\n")).toContain('violates RESTRICT setting of foreign key constraint "screens_restaurant_client_fk" on table "screens"');
     const [still] = await db.select().from(restaurants).where(eq(restaurants.id, restaurantB));
     expect(still).toBeDefined();
   });

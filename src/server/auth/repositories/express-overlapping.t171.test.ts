@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expressBroadcastScreens, expressBroadcasts } from "@/server/db/schema";
 import type { AccessContext } from "../context";
-import { ValidationError } from "../errors";
+import { AccessDeniedError, ValidationError } from "../errors";
 import { createFixture, type Fixture } from "../test-fixtures";
 
 let f: Fixture;
@@ -100,7 +100,7 @@ describe("listOverlapping : fenêtre vide ou à l'envers", () => {
 
   it("un contexte invalide reste refusé avant tout, même avec une fenêtre vide", async () => {
     const bad = { userId: f.ids.userA, role: "client", clientId: null } as unknown as AccessContext;
-    await expect(f.data.expressBroadcasts.listOverlapping(bad, TO, FROM)).rejects.toThrow();
+    await expect(f.data.expressBroadcasts.listOverlapping(bad, TO, FROM)).rejects.toBeInstanceOf(AccessDeniedError);
   });
 });
 
