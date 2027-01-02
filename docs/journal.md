@@ -2,6 +2,30 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2027-01-02 12:05 — Session automatique
+- Point de départ : rien « En cours » ni « À faire » de prêt. Comme le veut le manuel, j'ai transformé en tickets les plus anciennes sections « reprises » : « T170 — reprises » est devenue **T220** ; « T171 — reprises » (point 1) et le point 2 de « T172 — reprises », qui portent sur le même défaut de test, sont devenus **T221**.
+- Tickets fusionnés :
+  - **T220** (fusion a2d9e8ad, 1 tour) : tests et commentaires seulement, rien ne change dans l'application. Il s'agit de la relecture de la base en arrière-plan quand elle ne répond pas au démarrage. Un ancien petit défaut, corrigé par T170, pouvait laisser partir deux lectures de la base en même temps ; **aucun test ne l'aurait vu revenir**. Un nouveau test le voit maintenant (vérifié en remettant l'ancien code : il rougit). Le commentaire du code est aussi plus clair. Relecteur **approuvé**, QA **validée** (10 tests de plus, 11 défauts glissés exprès vus ; 4 autres ne changent rien de visible).
+  - **T221** (fusion c42c0956, 1 tour) : tests seulement. Deux tests vérifiaient un refus en acceptant n'importe quelle erreur (même une faute de frappe du test). Ils vérifient maintenant le refus exact : « accès refusé » pour le planning ; pour les restaurants, la règle précise de la base qui refuse (écran sans restaurant, restaurant d'un autre client, suppression d'un restaurant qui a encore un écran). Relecteur **approuvé**, QA **validée** (8 tests de plus, 12 défauts glissés exprès, tous vus).
+  - Contrôles faits par moi avant les fusions, sur `integ/T220-T221` (develop + T220 + T221) : **toute la suite verte** (1 312 fichiers, 26 576 tests, vrai ffmpeg, 75 minutes, lancée dès la fin des développeurs), puis les deux fichiers de la QA ajoutés en route, lancés à part avec l'architecture et l'hygiène : verts. Lint, types et construction **verts** sur l'arbre final. L'arbre fusionné dans `develop` est identique à celui vérifié (seul le backlog a changé).
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T170 — reprises : point 3 (une précaution du code qu'aucun chemin ne peut montrer) et point 5 (mise en forme Prettier, hors de `npm run check`) non pris. T171 : les deux autres points étaient déjà écrits. T172 : les autres points restent ouverts dans leur section.
+  - (Chef) Pas de nouveau ticket après 13 h 45 : une vérification complète prend 75 minutes, elle n'aurait pas fini avant la fin de la session.
+  - (Chef) Remarques non bloquantes : nouvelles sections « T220 — reprises » et « T221 — reprises » du backlog.
+  - Toujours en attente de votre décision (pas urgent) : les mêmes que dans l'entrée précédente (dont le point 5 de T166 : la liste **actuelle** part à la réactivation d'un client, même modifiée sans « Publier »).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. (T220, T221) Rien côté Xibo : tests et commentaires seulement. Si vous en avez l'occasion sur le serveur : arrêtez PostgreSQL, démarrez l'app, puis relancez PostgreSQL ; le journal du serveur doit montrer **une seule** ligne « La base de données répond de nouveau et elle est à jour. »
+  2. (T216, toujours ouvert) Lancez une publication pour un client dont l'écran tarde à répondre, et désactivez le client juste après l'envoi de la liste. Rouvrez son espace : la page ne doit plus afficher « modifications pas encore publiées » pour une liste qui est bien dans la playlist Xibo. Dans Xibo (journal d'audit de la playlist et du display group), aucune modification ni « collect now » ne doit être parti après la désactivation. Réactivez le client puis « Publier » : « Publié », sans widget en double dans la playlist.
+  3. (T164, toujours ouvert, dans un vrai navigateur) Sur une page en panne, appuyez sur « Réessayer » au clavier : si ça échoue encore, le focus doit revenir sur « Réessayer ». Si possible aussi sous Safari, et avec l'ordinateur mis en veille pendant l'essai.
+  4. (T163, toujours ouvert) Si vous en avez l'occasion : une image WebP un peu particulière sur un vrai écran (je peux la préparer si vous le demandez).
+  5. (T211, toujours ouvert) Diffusion express avec un visuel, arrêtée avant son début : la suppression immédiate du visuel est refusée avec « (arrêtée, pas encore retirée des écrans) », puis passe quelques minutes plus tard.
+  6. (T206, T208, toujours ouvert) Sur le serveur : `ls -l /bin/sh` (on attend `dash`) et `env --version`.
+  7. (T159, toujours ouvert) La langue choisie sur la page de connexion l'emporte sur celle d'une invitation reçue plus tard dans le même navigateur ; `/invitation%2F…` ne part pas dans l'en-tête Referer.
+  8. (T142, toujours ouvert) Sur la base de production, `SHOW server_encoding;` doit répondre `UTF8`.
+  9. (T219, facultatif, sur le serveur) Si le mot de passe de la base contient `#`, mettez `DATABASE_URL` entre guillemets dans `.env.local` : sans guillemets, la ligne est coupée au `#`.
+- Prochain ticket : la section « T172 — reprises » du backlog (points encore ouverts), puis « T173 — reprises » (vérifier d'abord sur `develop` ce qui est encore vrai, en tirer un ou deux tickets).
+
 ## 2027-01-02 09:05 — Session automatique
 - Point de départ : **T218** « En cours » (tour 2 : relecture et QA à refaire). Ensuite, nouveau ticket **T219**, tiré de la section « T169 — reprises » du backlog (les trois remarques étaient encore vraies sur `develop`).
 - Tickets fusionnés :
