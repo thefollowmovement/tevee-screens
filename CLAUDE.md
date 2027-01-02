@@ -10,6 +10,7 @@ Une interface web **ultra simple, multi-clients**, qui permet à chaque commerç
 - Notes API Xibo (version 4.0.13 du client) : `docs/xibo-api.md` — le contrat exact est `docs/xibo/swagger.json`
 - Backlog ordonné : `docs/backlog.md`
 - Journal des sessions : `docs/journal.md`
+- Sessions programmées (toutes les 3 h) : `docs/MODE-AUTONOME.md` (verrou, reprise, leçons pratiques)
 - Décisions d'architecture : `docs/decisions.md`
 
 ## Architecture (ne pas dévier sans écrire une décision dans `docs/decisions.md`)

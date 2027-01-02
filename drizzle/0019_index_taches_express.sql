@@ -1,0 +1,1 @@
+CREATE INDEX "jobs_client_broadcast_type_idx" ON "jobs" USING btree ("client_id",("payload" ->> 'broadcastId'),"type");

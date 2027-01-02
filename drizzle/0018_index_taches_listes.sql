@@ -1,0 +1,1 @@
+CREATE INDEX "jobs_type_client_idx" ON "jobs" USING btree ("type","client_id");

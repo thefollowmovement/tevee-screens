@@ -1,0 +1,1 @@
+ALTER TABLE "service_heartbeat" ADD COLUMN "ok_before_interruption_at" timestamp with time zone;
