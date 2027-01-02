@@ -2,6 +2,30 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2027-01-02 09:05 — Session automatique
+- Point de départ : **T218** « En cours » (tour 2 : relecture et QA à refaire). Ensuite, nouveau ticket **T219**, tiré de la section « T169 — reprises » du backlog (les trois remarques étaient encore vraies sur `develop`).
+- Tickets fusionnés :
+  - **T218** (fusion d66bdba8, 2 tours) : tests et documentation seulement, rien ne change dans l'application. Un nouveau test fige une règle de la fabrication des « versions longues » de vidéo (une fois la fabrication faite pour un média, on ne la refait pas), et `docs/decisions.md` dit maintenant exactement ce que ce test prouve : c'est un cas théorique avec le code actuel. Un ancien test de campagne, trop faible, vérifie maintenant que la version longue a bien été envoyée puis retirée. Tour 2 : relecteur **approuvé**, QA **validée** (les deux défauts glissés exprès sont vus).
+  - **T219** (fusion ebeef3ab, 1 tour) : tests, un commentaire et documentation seulement, rien ne change dans l'application. Ce sont les limites connues du contrôle de `DATABASE_URL` (adresse de la base coupée par un `#` dans `.env.local`) : elles sont maintenant écrites en entier dans `docs/decisions.md`, chacune vérifiée par un test. Les adresses « correctes » utilisées par trois tests sont rangées dans un seul fichier commun (`src/test-utils/adresses-postgres-t120.ts`), au lieu de trois copies ; aucune adresse perdue (vérifié par le développeur, le relecteur et la QA). Relecteur **approuvé**, QA **validée** (41 tests de plus, 9 défauts glissés exprès, tous vus).
+  - Contrôles faits par moi avant les fusions : sur `integ/T218` (develop + T218) : **toute la suite verte** (1 310 fichiers, 26 528 tests, vrai ffmpeg, 68 minutes), lint, types et construction **verts**. Sur `integ/T218-T219` (develop + T218 + T219) : **toute la suite verte** (1 311 fichiers, 26 575 tests, vrai ffmpeg, 60 minutes), lint, types et construction **verts**. Les arbres fusionnés sont identiques à ceux vérifiés (seul le backlog a changé).
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) J'ai lancé la vérification complète de T218 dès le début de la session, avant les assistants, comme le conseille le manuel ; T219 a été développé, relu et testé pendant qu'elle tournait.
+  - (Chef) T219, point (3) : le développeur a signalé qu'en retirant une adresse du fichier commun, aucun test ne rougissait. La QA a ajouté un contrôle (nombre minimal d'adresses et adresses-témoins) : ce défaut est maintenant vu.
+  - (Chef) Remarques non bloquantes : section « T218 — reprises » complétée (tour 2) et nouvelle section « T219 — reprises » du backlog.
+  - Toujours en attente de votre décision (pas urgent) : les mêmes que dans l'entrée précédente (dont le point 5 de T166 : la liste **actuelle** part à la réactivation d'un client, même modifiée sans « Publier »).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. (T218, T219) Rien côté Xibo : tests et documentation seulement.
+  2. (T216, toujours ouvert) Lancez une publication pour un client dont l'écran tarde à répondre, et désactivez le client juste après l'envoi de la liste. Rouvrez son espace : la page ne doit plus afficher « modifications pas encore publiées » pour une liste qui est bien dans la playlist Xibo. Dans Xibo (journal d'audit de la playlist et du display group), aucune modification ni « collect now » ne doit être parti après la désactivation. Réactivez le client puis « Publier » : « Publié », sans widget en double dans la playlist.
+  3. (T164, toujours ouvert, dans un vrai navigateur) Sur une page en panne, appuyez sur « Réessayer » au clavier : si ça échoue encore, le focus doit revenir sur « Réessayer ». Si possible aussi sous Safari, et avec l'ordinateur mis en veille pendant l'essai.
+  4. (T163, toujours ouvert) Si vous en avez l'occasion : une image WebP un peu particulière sur un vrai écran (je peux la préparer si vous le demandez).
+  5. (T211, toujours ouvert) Diffusion express avec un visuel, arrêtée avant son début : la suppression immédiate du visuel est refusée avec « (arrêtée, pas encore retirée des écrans) », puis passe quelques minutes plus tard.
+  6. (T206, T208, toujours ouvert) Sur le serveur : `ls -l /bin/sh` (on attend `dash`) et `env --version`.
+  7. (T159, toujours ouvert) La langue choisie sur la page de connexion l'emporte sur celle d'une invitation reçue plus tard dans le même navigateur ; `/invitation%2F…` ne part pas dans l'en-tête Referer.
+  8. (T142, toujours ouvert) Sur la base de production, `SHOW server_encoding;` doit répondre `UTF8`.
+  9. (T219, facultatif, sur le serveur) Si le mot de passe de la base contient `#`, mettez `DATABASE_URL` entre guillemets dans `.env.local` : sans guillemets, la ligne est coupée au `#`.
+- Prochain ticket : la section « T170 — reprises » du backlog (vérifier d'abord sur `develop` ce qui est encore vrai, en tirer un ou deux tickets).
+
 ## 2027-01-02 06:05 — Session automatique
 - Point de départ : rien « En cours » ni « À faire » de prêt. Comme le veut le manuel, j'ai transformé en tickets les plus anciennes sections « reprises » : « T166 — reprises » est devenue **T216**, « T167 — reprises » est devenue **T217**, puis « T168 — reprises » est devenue **T218**.
 - Tickets fusionnés :
