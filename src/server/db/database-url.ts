@@ -207,14 +207,26 @@ const HOST_AFTER_AT = /^[A-Za-z0-9._~%[\]:,-]+(?:[/?]|$)/;
  * Restent acceptés comme avant : `#…` ou `?…` après l'hôte, `?options=a@b`,
  * `%23` encodé, plusieurs hôtes, une socket (`postgres:///base?host=/chemin`).
  * Limites : une base sans utilisateur dans l'adresse, avec un `:` et un `@`
- * dans le nom de base (`postgres://h:5432/a@b`) est refusée, et un hôte suivi
- * d'un `:` sans port ni rien après (`postgres://localhost:`) aussi (T169) ; ne
- * sont pas vus (acceptés, mal lus, l'ancien message reste) :
+ * dans le nom de base (`postgres://h:5432/a@b`) est refusée ; (T169, précisé
+ * par T219) une adresse réduite à un ou plusieurs hôtes, sans `/`, `?` ni `@`,
+ * qui se termine par `:` est refusée aussi, avec le message des caractères
+ * spéciaux, alors que le pilote la lit bien (hôte voulu, port par défaut) :
+ * `postgres://localhost:`, `postgres://127.0.0.1:`, `postgres://[::1]:`,
+ * `postgres://h1:5432,h2:`, `postgres://:` (localhost),
+ * `postgres://%2Fvar%2Frun%2Fpostgresql:`. Ne sont pas vus (acceptés, mal
+ * lus, l'ancien message reste) :
  * - un `@` ET un `/` ou `?` dans le même mot de passe ;
  * - un mot de passe dont le début jusqu'au `#` n'a que des chiffres
  *   (`gerant:12#…` coupé en `gerant:12`, qui ressemble à un hôte et son port) ;
  * - un utilisateur avec `?` ou `/` SANS mot de passe (`postgres://ger/ant@h/base`,
  *   `postgres://ger?ant@h/base` : le pilote cherche le serveur « ger ») ;
+ * - (T219) un `@` avant un `#` dans le mot de passe, ligne coupée au `#`
+ *   (`postgres://gerant:a@b#c@h/base` → `postgres://gerant:a@b`) : un `@` reste
+ *   avant le premier `/` ou `?`, donc acceptée, et le pilote cherche le serveur
+ *   « b » (utilisateur « gerant », mot de passe « a ») ;
+ * - (T219) un `#` au DÉBUT de l'utilisateur, ligne coupée au `#`
+ *   (`postgres://#gerant:…` → `postgres://`) : acceptée, le pilote se rabat
+ *   sur localhost ;
  * - un `/`, un `?` ou un `:` placé AVANT un `#`, ligne coupée au `#` : dans
  *   l'utilisateur (`ger/ant:ab#…` → `ger/ant:ab`, `ger?ant:ab`), au début du
  *   mot de passe ou après des chiffres seulement (`gerant:/ab`, `gerant:?ab`,
