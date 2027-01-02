@@ -509,13 +509,14 @@ class WouldWriteError extends Error {
  * passage précédent dont collectNow, ou la réponse d'un ajout, s'est perdu.) Même
  * diff que l'envoi (`syncPlaylist`), en LECTURE SEULE : toute écriture dans Xibo est
  * refusée avant de partir, la marque n'est pas touchée. Il faudrait écrire, une
- * vidéo à fabriquer, un média pas prêt, une lecture impossible : non.
+ * vidéo à fabriquer, un média pas prêt, une lecture impossible : non (null).
+ * Oui : les entrées relues, pour « ce qui est publié » (T216, écrit par l'appelant).
  * Écritures possibles, en base seulement (comme à l'envoi) : le numéro d'un widget
  * retrouvé, et celui de la version longue d'une vidéo (`media.loopXiboMediaId`,
  * oublié ou enregistré par `findVideoLoop`, limité au client du média) ; le retrait
  * dans Xibo d'une version longue en trop (`deleteMedia`) est refusé ici.
  */
-async function requestedListInXibo(c: Ctx, counter: unknown): Promise<boolean> {
+async function requestedListInXibo(c: Ctx, counter: unknown): Promise<Entry[] | null> {
   const refuse = async () => {
     throw new WouldWriteError();
   };
@@ -524,7 +525,7 @@ async function requestedListInXibo(c: Ctx, counter: unknown): Promise<boolean> {
     const entries = await readEntries(readOnly);
     // T166 : jamais de fabrication (ffmpeg) ici, même sans les deux files : version existante seulement.
     await chooseVideoLoop(readOnly, entries, counter, { findOnly: true });
-    return (await syncPlaylist(readOnly, entries, refuse)) === 0;
+    return (await syncPlaylist(readOnly, entries, refuse)) === 0 ? entries : null;
   } catch (error) {
     const expected = [WouldWriteError, VideoPassNeededError, JobRefusedError, MediaConvertingError, XiboError];
     if (!expected.some((type) => error instanceof type)) {
@@ -532,7 +533,7 @@ async function requestedListInXibo(c: Ctx, counter: unknown): Promise<boolean> {
         `Écran ${c.screen.id}\u00a0: relecture de la liste impossible (${error instanceof Error ? error.message : String(error)})\u00a0; « Envoyée » dite en échec.`,
       );
     }
-    return false;
+    return null;
   }
 }
 
@@ -665,6 +666,8 @@ async function sendContent(c: Ctx, counter: unknown): Promise<Entry[]> {
  * T58a : la marque « liste dans Xibo » est écrite dans la même transaction
  * (inutile sans les deux files : la version longue est faite sur place).
  * `entries` nul : rien n'a été envoyé cette fois, rien ne change.
+ * T166, T216 : aussi aux arrêts « client désactivé » où la liste demandée est dans
+ * Xibo (partie pendant l'envoi, ou retrouvée par la relecture en lecture seule).
  * T67 : l'auteur est écrit avec la date, jamais gardé d'une publication
  * précédente (compte supprimé entre-temps, ou inconnu : nul).
  */
@@ -727,14 +730,17 @@ async function clearWait(run: JobRun): Promise<void> {
 }
 
 /**
- * Envoi pour un client actif : les entrées envoyées ; ou, s'il faut fabriquer une
- * vidéo (T54), le passage par la file vidéo ; ou null (T58a) : client désactivé
- * entre-temps et liste demandée déjà dans Xibo, rien n'est envoyé, on suit l'écran.
+ * Issue de l'envoi pour un client actif (T216 : union étiquetée) : `sent`, les entrées
+ * envoyées ; `outcome`, s'il faut fabriquer une vidéo (T54), le passage par la file
+ * vidéo ; `alreadyInXibo` (T58a) : client désactivé entre-temps et liste demandée déjà
+ * dans Xibo, rien n'est envoyé, on suit l'écran.
  */
-async function sendForActiveClient(c: Ctx, counter: unknown): Promise<Entry[] | JobOutcome | null> {
+type ActiveSend = { kind: "sent"; entries: Entry[] } | { kind: "outcome"; outcome: JobOutcome } | { kind: "alreadyInXibo" };
+
+async function sendForActiveClient(c: Ctx, counter: unknown): Promise<ActiveSend> {
   const { run } = c;
   try {
-    return await sendContent(c, counter);
+    return { kind: "sent", entries: await sendContent(c, counter) };
   } catch (error) {
     if (!(error instanceof VideoPassNeededError)) throw error;
     // T58a : la marque suit la dernière liste DEMANDÉE ; une autre vidéo demandée l'efface,
@@ -742,10 +748,10 @@ async function sendForActiveClient(c: Ctx, counter: unknown): Promise<Entry[] | 
     const sent = await requestedListSent(c, counter);
     // T125 : bail perdu → `JobLeaseLostError`, ni changement de file ni suivi sans la marque à jour.
     await (sent ? saveSentMark(run, counter) : clearSentMark(run));
-    if (!sent || (await isJobClientActive(run))) return toQueue({ step: "build", requests: counter ?? null });
+    if (!sent || (await isJobClientActive(run))) return { kind: "outcome", outcome: toQueue({ step: "build", requests: counter ?? null }) };
     // Client désactivé, rien n'est fabriqué ni envoyé ; la liste demandée est déjà
     // dans Xibo : on suit seulement l'écran. Réactivé, la fabrication reprend si besoin.
-    return null;
+    return { kind: "alreadyInXibo" };
   }
 }
 
@@ -775,8 +781,12 @@ async function publishOnce(c: Ctx, counter: unknown): Promise<JobOutcome> {
       // depuis l'envoi qu'elle désigne, la playlist est donc cette liste-là, qui n'est pas la liste demandée.
       const started = run.job.steps.some((s) => s.key === "sent" && s.status !== "pending");
       const unmarked = sentMark(await currentPayload(run)) === null;
-      const inXibo = started && unmarked && (await requestedListInXibo(c, counter));
-      return stoppedClientInactive(run, inXibo ? { sent: "succeeded", downloaded: "failed" } : { sent: "failed" });
+      const inXibo = started && unmarked ? await requestedListInXibo(c, counter) : null;
+      if (!inXibo) return stoppedClientInactive(run, { sent: "failed" });
+      // T216 : « ce qui est publié » suit alors ce qui est dans Xibo (entrées relues), comme l'arrêt
+      // T166 avant collectNow ; en base seulement, toujours aucune écriture dans Xibo.
+      await savePublishedSnapshot(c, inXibo, counter);
+      return stoppedClientInactive(run, { sent: "succeeded", downloaded: "failed" });
     }
     // Déjà dans Xibo (T58a, marque `PUBLISH_SENT_KEY`) : rien n'est renvoyé, même une liste
     // modifiée sans « Publier » ; la publication suit l'écran, comme ci-dessous.
@@ -785,8 +795,8 @@ async function publishOnce(c: Ctx, counter: unknown): Promise<JobOutcome> {
     entries = null;
   } else {
     const sent = await sendForActiveClient(c, counter);
-    if (sent !== null && !Array.isArray(sent)) return sent;
-    entries = sent;
+    if (sent.kind === "outcome") return sent.outcome;
+    entries = sent.kind === "sent" ? sent.entries : null;
   }
 
   let display: XiboDisplay | undefined;
@@ -816,11 +826,11 @@ async function publishOnce(c: Ctx, counter: unknown): Promise<JobOutcome> {
     await clearSentMark(run);
     // T166 : chemin normal du client actif, une seule fois (pas de boucle) : la file vidéo
     // seulement s'il faut fabriquer une vidéo (`requests` gardé). Sans marque, le cas « liste
-    // déjà dans Xibo » (null) ne peut pas revenir ; s'il revenait, le client est désactivé.
+    // déjà dans Xibo » (`alreadyInXibo`) ne peut pas revenir ; s'il revenait, le client est désactivé.
     const resent = await sendForActiveClient(c, counter);
-    if (resent === null) return stoppedClientInactive(run, { sent: "failed" });
-    if (!Array.isArray(resent)) return resent;
-    entries = resent;
+    if (resent.kind === "alreadyInXibo") return stoppedClientInactive(run, { sent: "failed" });
+    if (resent.kind === "outcome") return resent.outcome;
+    entries = resent.entries;
   }
   if (entries !== null && !(await isJobClientActive(run))) {
     // T166 : désactivé pendant l'envoi (la liste est partie) : aucun collectNow, aucune capture.
