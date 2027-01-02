@@ -203,7 +203,10 @@ describe("T215 (4) : limites, déjà avant T165 (ni signalées ni lues)", () => 
   });
 
   it("aucun script `scripts/e2e-*.ts` ne les écrit aujourd'hui", () => {
-    const formes = /[xX][iI][bB][oO][A-Za-z]*[iI][dD][sS]|[xX][iI][bB][oO]_|[xX][iI][bB][oO][A-Za-z]*[iI][dD]\s*\?\s*:/;
+    const formes = /[xX][iI][bB][oO][A-Za-z]*[iI][dD][sS]|xibo_[a-z]|[xX][iI][bB][oO][A-Za-z]*[iI][dD]\s*\?\s*:/;
+    // Les trois formes sont vues ; une variable d'environnement en majuscules (`XIBO_URL`) n'est pas visée.
+    for (const forme of ["xiboLayoutIds: [79000 + 1]", "xibo_layout_id: 79000 + 1", "xiboLayoutId?: 79000 + 1"]) expect(forme).toMatch(formes);
+    expect("process.env.XIBO_URL").not.toMatch(formes);
     const tous = readdirSync(dossierScripts).filter((nom) => /^e2e-.*\.ts$/.test(nom));
     expect(tous.length).toBeGreaterThan(5);
     for (const nom of tous) expect(readFileSync(path.join(dossierScripts, nom), "utf8"), nom).not.toMatch(formes);
