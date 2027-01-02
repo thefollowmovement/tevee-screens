@@ -2,6 +2,28 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2027-01-02 03:05 — Session automatique
+- Point de départ : T214 « En cours », n'attendait plus que ma vérification complète. Ensuite, nouveau ticket **T215**, tiré de la section « T165 — reprises » du backlog.
+- Tickets fusionnés :
+  - **T214** (fusion a6b8838f, 1 tour) : rien ne change pour le commerçant. Petit nettoyage du retour du focus sur « Réessayer » (un essai retenu est oublié quand la page est calculée côté serveur) et une citation de test corrigée dans `docs/decisions.md`. Vérification complète faite par moi sur `develop` + T214, machine calme : **toute la suite verte** (1 303 fichiers, 26 464 tests, vrai ffmpeg, 57 minutes), lint, types et construction **verts**. L'arbre fusionné est identique à celui vérifié (seul le backlog a changé).
+  - **T215** (fusion 01266f8b, 2 tours) : rien ne change dans l'application ni dans les scripts de parcours. C'est le contrôle automatique des identifiants Xibo écrits dans nos scripts de démonstration : un ancien test gardait sa propre copie d'une règle de lecture et aurait pu diverger ; il lit maintenant la règle officielle. Les cas limites connus de ce contrôle sont écrits dans `docs/decisions.md` (chacun vérifié par un test). Tour 1 : le relecteur a trouvé une phrase fausse dans la documentation (elle promettait un contrôle qui n'existe pas) ; corrigée au tour 2. Relecteur **approuvé**, QA **validée** (21 tests de plus, 8 défauts glissés exprès, tous vus).
+  - Contrôles faits par moi avant la fusion de T215 : sur la branche réunie `integ/T215` (develop + T215 au tour 1) : **toute la suite verte** (1 304 fichiers, 26 479 tests, vrai ffmpeg, 63 minutes). Sur l'arbre final (develop + T215 au tour 2, identique à celui fusionné) : lint, types et construction **verts**, et les 52 fichiers de tests touchés par le tour 2 ou qui lisent la documentation (tous les tests des scripts de parcours dont le nouveau fichier QA, architecture, hygiène, tests qui lisent `docs/decisions.md`) **verts**.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T165 — reprises : le point 5 (expression très longue sur une ligne, lente sur un texte absurde, comme avant) n'est pas pris.
+  - (Chef) Pendant la vérification complète, la relecture et la QA ont lancé leurs petits lots de tests sans attendre le verrou des tests (script `/tmp/claude-0/vt-libre.sh`) : sinon elles auraient attendu une heure. Deux lots ont quand même été tués faute de mémoire et relancés un par un. Leçon notée dans le manuel.
+  - (Chef) Remarques non bloquantes : nouvelle section « T215 — reprises » du backlog.
+  - Toujours en attente de votre décision (pas urgent) : les mêmes que dans l'entrée précédente (client réactivé pendant une publication, vrai `next.config` obligatoire (T162, point 1), `--locale`/`--lc-ctype`, plafond d'essais pour un retrait de diffusion express, T30b, « dernière connexion », liste blanche des scripts de `package.json`, texte « Corrigez le point signalé plus haut », deux lectures de `tsx` dans `src/architecture`, un seul mot « Annulée »/« arrêtée » pour une diffusion express).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. (T214, T215) Rien côté Xibo : T214 ne touche que le focus dans le navigateur, T215 seulement des tests et la documentation.
+  2. (T164, toujours ouvert, dans un vrai navigateur) Sur une page en panne, appuyez sur « Réessayer » au clavier : si ça échoue encore, le focus doit revenir sur « Réessayer ». Si possible, essayez aussi sous Safari, et en mettant l'ordinateur en veille pendant l'essai.
+  3. (T163, toujours ouvert) Si vous en avez l'occasion : envoyez sur un vrai écran une image WebP un peu particulière (taille annoncée impaire, avec l'octet de complément ; je peux en préparer une si vous le demandez). Dites-nous si l'écran l'affiche.
+  4. (T211, toujours ouvert) Créez une diffusion express avec un visuel et arrêtez-la avant son début. Essayez tout de suite de supprimer ce visuel : le refus doit dire « (arrêtée, pas encore retirée des écrans) ». Quelques minutes plus tard, la suppression doit passer.
+  5. (T206, T208, toujours ouvert) Sur le serveur : `ls -l /bin/sh` (on attend `dash`) et `env --version`.
+  6. (T159, toujours ouvert) La langue choisie sur la page de connexion doit l'emporter sur celle d'une invitation reçue plus tard dans le même navigateur ; `/invitation%2F…` ne doit pas partir dans l'en-tête Referer.
+  7. (T142, toujours ouvert) Sur la base de production, `SHOW server_encoding;` doit répondre `UTF8`.
+- Prochain ticket : la section « T166 — reprises » du backlog (vérifier d'abord sur `develop` ce qui est encore vrai, en tirer un ou deux tickets).
+
 ## 2027-01-02 00:05 — Session automatique
 - Point de départ : T212 et T213 « En cours » (travail de la session d'hier soir). T212 n'attendait plus que ma vérification complète ; T213 attendait un 2e tour de la QA et du relecteur. J'ai aussi préparé **T214** (nouveau ticket tiré de la section « T164 — reprises »).
 - Tickets fusionnés :

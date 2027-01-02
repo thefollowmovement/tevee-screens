@@ -73,6 +73,8 @@ Le verrou est la branche distante `verrou/equipe` (jamais fusionnée, jamais sur
 - `npm run build` aussi (2027-01-01) : sa vérification des types a manqué de mémoire à côté d'une vérification complète ; `NODE_OPTIONS=--max-old-space-size=4096 npm run build` est passé en 4 minutes. Et relancer la construction après tout changement de test : elle refait la vérification des types (un test QA mal typé l'a fait échouer).
 - Un ticket à 3 tours + son ticket de suite dans la même session (T206, T208) : la vérification complète lancée à 1 minute de session a fini (82 minutes, 6 sous-agents à côté) mais un test lié au temps a rougi ; il n'est alors plus resté assez de temps pour la relancer. Quand plusieurs tours sont probables, lancer la vérification complète sur une machine calme **avant** les sous-agents si possible, ou accepter de fusionner à la session suivante.
 
+- **Relecture et QA pendant une vérification complète** (2027-01-02) : la vérification tient le verrou des tests pendant une heure ; `vt.sh` aurait fait attendre les sous-agents tout ce temps. Pour de petits lots seulement, `/tmp/claude-0/vt-libre.sh` (même script sans `flock`, `echo 800` gardé) : un lot à la fois par sous-agent. Deux lots lancés en même temps ont été tués faute de mémoire ; la vérification, elle, a survécu. Elle a fait seulement 4 à 6 fichiers par minute pendant les sous-agents, puis 25 une fois seule : une vérification lancée à 1 h 10 de session avec relecture et QA à côté ne finit pas avant 2 h 30.
+
 ## 4. Budget de temps et fin de session
 
 - Ne lance plus de nouveau tour (développeur, relecture ou QA) après **2 h 15** de session ; termine proprement avant **2 h 45** pour ne pas chevaucher la session suivante.
