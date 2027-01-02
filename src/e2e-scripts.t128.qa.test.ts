@@ -237,9 +237,26 @@ describe("QA T128 : écritures légitimes admises (faux positifs)", () => {
 
 const DOUBLE_CLIC = "e2e-double-clic.ts";
 const DOUBLE_CLIC_EXISTE = fs.existsSync(path.join(dossierScripts, DOUBLE_CLIC));
-const ID_XIBO = /xibo[A-Za-z]*Id:\s*(\d+)/g;
 
-/** Centaines Xibo (`816` pour 81600-81699) prises par les vrais scripts, lignes écrites par e2e-parcours.ts comprises. */
+/**
+ * L'expression `ID_XIBO` du fichier T14q (nombres Xibo lus pour les
+ * centaines), relue dans son texte comme les fonctions de `lireControle()` :
+ * pas de copie qui pourrait diverger (T215). Elle y est écrite sur une seule
+ * ligne `const ID_XIBO = /…/g;`.
+ */
+function lireIdXibo(source: string): RegExp {
+  const m = /^const ID_XIBO = \/(.+)\/([a-z]*);$/m.exec(source);
+  if (!m || !m[2]!.includes("g")) {
+    throw new Error("expression ID_XIBO introuvable dans src/e2e-scripts.t14q.qa.test.ts (attendu : une ligne `const ID_XIBO = /…/g;`)");
+  }
+  return new RegExp(m[1]!, m[2]);
+}
+const ID_XIBO = lireIdXibo(SOURCE_T14Q);
+
+/**
+ * Centaines Xibo (`816` pour 81600-81699) prises par les vrais scripts, lignes écrites par e2e-parcours.ts comprises.
+ * Les nombres du texte sont lus par l'`ID_XIBO` de T14q (T215).
+ */
 async function centainesXiboPrises(): Promise<Set<number>> {
   const prises = new Set(vraisScripts.flatMap((s) => [...valeurs(s.texte, ID_XIBO)].map((n) => Math.floor(Number(n) / 100))));
   const handle = createDatabase("pglite:memory");

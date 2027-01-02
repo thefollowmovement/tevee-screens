@@ -37,7 +37,7 @@ function lireExpression(nom: string): RegExp {
 }
 const CONSTRUIT = lireExpression("CONSTRUIT");
 const ID_XIBO = lireExpression("ID_XIBO");
-/** `ID_XIBO` de `develop` avant T165 (aussi dans src/e2e-scripts.t128.qa.test.ts). */
+/** `ID_XIBO` de `develop` avant T165 (copiée aussi dans src/e2e-scripts.t128.qa.test.ts jusqu'à T215, qui relit maintenant celle de T14q). */
 const ID_XIBO_AVANT = /xibo[A-Za-z]*Id:\s*(\d+)/g;
 
 const construits = (texte: string) => [...texte.matchAll(CONSTRUIT)].map((m) => m[0]);
