@@ -72,9 +72,13 @@ export const DATABASE_BACK_MESSAGE = "La base de données répond de nouveau et 
  * (src/server/db/process-singleton.ts) : une seule relecture par processus,
  * même si ce module était chargé deux fois (deux paquets de Next). Pas
  * d'import de process-singleton : il importe "server-only", qui lève une
- * erreur dans un processus Node lancé sans `--conditions=react-server`, et ce
- * module est chargé par l'instrumentation comme ses voisins sans
- * "server-only" (config.ts, migration-state.ts, compatibility.ts).
+ * erreur dans un processus Node lancé sans `--conditions=react-server` ;
+ * comme ses voisins (config.ts, migration-state.ts, compatibility.ts), ce
+ * module est chargé par l'instrumentation et n'importe pas "server-only".
+ * T220 : la forme `{ stop }` rangée sous `Symbol.for("tevee.databaseRecheck")`
+ * doit rester celle qu'attendrait `processSingleton("databaseRecheck", …)` si
+ * on l'appelait un jour ailleurs. Le test « l'arrêt est rangé à la place de
+ * processSingleton… » de demarrage-base-arriere-plan.t170.test.ts le fige.
  */
 type RecheckSlot = { stop: (() => void) | null };
 const RECHECK_SLOT = Symbol.for("tevee.databaseRecheck");
