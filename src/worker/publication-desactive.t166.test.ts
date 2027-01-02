@@ -37,10 +37,13 @@ let handlers: JobHandlers;
 let offset = 0;
 /** File de chaque passage d'une publication, dans l'ordre (par tâche ; « aucune » : sans les deux files). */
 let passes: Map<string, string[]>;
+/** T216 : requêtes vers le Xibo simulé faites pendant les passages des publications (les autres tâches à part). */
+let publishLines: string[];
 
 beforeEach(async () => {
   offset = 0;
   passes = new Map();
+  publishLines = [];
   b = await createBench({ publishPollMs: 10, publishInlineWaitMs: 30, publishRecheckMs: 60_000, offlineAfterMinutes: 7 * 24 * 60 }, { collectDelayMs: 0 });
   data = createDataAccess(b.handle.db);
   dir = await mkdtemp(path.join(tmpdir(), "tevee-t166-"));
@@ -70,7 +73,12 @@ beforeEach(async () => {
         const seen = passes.get(r.job.id) ?? [];
         seen.push(r.queue ?? "aucune");
         passes.set(r.job.id, seen);
-        return publish.run(r);
+        const start = b.mock.requests().length;
+        try {
+          return await publish.run(r);
+        } finally {
+          publishLines.push(...requestLines().slice(start));
+        }
       },
     },
   };
@@ -234,6 +242,7 @@ describe("T166 (2) : désactivé entre l'envoi et collectNow", () => {
     const image = await make("image");
     await setList([image]);
     const id = await publish();
+    const { xiboDisplayGroupId } = await screen();
     const orig = b.deps.xibo.assignMediaToPlaylist.bind(b.deps.xibo);
     vi.spyOn(b.deps.xibo, "assignMediaToPlaylist").mockImplementationOnce(async (playlistId, input) => {
       const result = await orig(playlistId, input);
@@ -247,6 +256,9 @@ describe("T166 (2) : désactivé entre l'envoi et collectNow", () => {
     await publicationDone();
     expect(await job(id)).toMatchObject({ status: "succeeded" });
     expect(requestLines().slice(from).filter((l) => COLLECT.test(l)).length).toBeGreaterThanOrEqual(1);
+    // T216 : la publication elle-même prévient l'écran exactement une fois (les autres collectNow
+    // de cette période viennent de l'arrêt puis de la remise en service de l'écran, tâches à part).
+    expect(publishLines.filter((l) => COLLECT.test(l))).toEqual([`POST /api/displaygroup/${xiboDisplayGroupId}/action/collectNow`]);
     expect(await shown()).toEqual([image.xiboMediaId]);
   });
 });
