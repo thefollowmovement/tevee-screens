@@ -2,6 +2,27 @@
 
 Entrées les plus récentes en haut. Format défini dans `CLAUDE.md`.
 
+## 2027-01-01 21:05 — Session automatique
+- Point de départ : plus rien « En cours » ni « À faire » de prêt. Comme le veut le manuel, j'ai transformé en tickets les deux plus anciennes sections « reprises » : « T162 — reprises » est devenue **T212**, « T163 — reprises » est devenue **T213**. Les deux ont été faits en même temps.
+- Tickets fusionnés : **aucun** cette fois. Rien n'est cassé : les deux tickets sont poussés sur leurs branches et seront repris en premier à la prochaine session.
+  - **T212** (branche `feat/T212-config-dossier`) : rien ne change dans l'application, seulement le contrôle automatique de la configuration du dépôt. Si quelqu'un crée un **dossier** (ou un lien cassé) qui porte le nom d'un fichier de configuration de Next, comme `next.config.mjs`, le contrôle affiche maintenant un refus clair en français. Avant, il s'arrêtait sur une erreur technique. Relecteur **approuvé**, QA **validée** du premier coup (40 cas de plus, 3 défauts glissés exprès, tous vus). L'arbre final est prêt sur la branche `integ/T212` : lint, types, construction et 89 fichiers de tests ciblés **verts**. Il ne manque que ma vérification complète.
+  - **T213** (branche `feat/T213-sortie-coupee`) : rien ne change pour un fichier accepté ou refusé. Quand ffmpeg écrit une très longue erreur, on n'en garde que la fin dans le journal technique. Cette coupe pouvait laisser un demi-emoji abîmé au début ; il est maintenant retiré. Tour 1 : QA **validée**, mais le relecteur a demandé de corriger à l'endroit même de la coupe, pour que toutes les erreurs en profitent, pas seulement une. J'ai retenu sa demande. Le tour 2 du développeur est fait, mais 9 tests écrits par la QA au tour 1 attendent encore l'ancien demi-emoji. Il faut un tour 2 de la QA pour les mettre à jour (sans les affaiblir), puis une nouvelle relecture.
+  - Pourquoi pas de fusion : ma vérification complète (toute la suite) tournait pendant que quatre assistants travaillaient. Elle n'a fait que 564 fichiers sur environ 1 290 en 70 minutes, et ne pouvait pas finir dans la session. Deux tests du worker ont rougi sur des délais, à cause de la charge : relancés seuls, ils sont verts (21 tests en 20 secondes), et ils n'ont rien à voir avec ces tickets.
+- Tickets bloqués : aucun.
+- Décisions prises :
+  - (Chef) T213 : la demande du relecteur est retenue (nettoyer à la coupe). Une ancienne attente de la QA de T163, qui décrivait justement ce défaut comme une « limite », est corrigée vers le bon comportement, pas affaiblie.
+  - (Chef) Leçon, la même que le 2027-01-01 à 15:05 : avec deux tickets et quatre assistants, la vérification complète ne finit pas. La prochaine session lancera d'abord la vérification complète de T212 seule, machine calme, **avant** les assistants de T213.
+  - (Chef) Remarques non bloquantes : nouvelle section « T212 — reprises » du backlog.
+  - Toujours en attente de votre décision (pas urgent) : les mêmes que dans l'entrée précédente (client réactivé pendant une publication, vrai `next.config` obligatoire (T162, point 1), `--locale`/`--lc-ctype`, plafond d'essais pour un retrait de diffusion express, T30b, « dernière connexion », liste blanche des scripts de `package.json`, texte « Corrigez le point signalé plus haut », deux lectures de `tsx` dans `src/architecture`, un seul mot « Annulée »/« arrêtée » pour une diffusion express).
+- À vérifier par Mehdi sur le vrai Xibo :
+  1. (T212, T213) Rien côté Xibo : T212 ne touche que le contrôle du dépôt, T213 seulement le journal technique.
+  2. (T163, toujours ouvert) Si vous en avez l'occasion : envoyez sur un vrai écran une image WebP un peu particulière (taille annoncée impaire, avec l'octet de complément ; je peux en préparer une si vous le demandez). Dites-nous si l'écran l'affiche. Si ce n'est pas le cas, on la refusera à l'envoi.
+  3. (T211, toujours ouvert) Créez une diffusion express avec un visuel et arrêtez-la avant son début. Essayez tout de suite de supprimer ce visuel. Le refus doit dire « (arrêtée, pas encore retirée des écrans) ». Quelques minutes plus tard, la suppression doit passer.
+  4. (T206, T208, toujours ouvert) Sur le serveur : `ls -l /bin/sh` (on attend `dash`) et `env --version`.
+  5. (T159, toujours ouvert) Vérifiez que la langue choisie sur la page de connexion l'emporte sur celle d'une invitation reçue plus tard dans le même navigateur. Vérifiez aussi que `/invitation%2F…` ne part pas dans l'en-tête Referer.
+  6. (T142, toujours ouvert) Sur la base de production, `SHOW server_encoding;` doit répondre `UTF8`.
+- Prochain ticket : **T212** d'abord : vérification complète de `integ/T212`, à jour de `develop`, machine calme, puis fusion. Ensuite **T213** : tour 2 de la QA (mise à jour de ses 9 tests) et du relecteur, puis vérification et fusion. Après : la section « T164 — reprises ».
+
 ## 2027-01-01 18:05 — Session automatique
 - Point de départ : plus rien « En cours » ni « À faire » de prêt. Comme le veut le manuel, j'ai transformé en tickets les deux plus anciennes sections « reprises » pas encore traitées : « T160 — reprises » est devenue **T210**, « T161 — reprises » est devenue **T211**. Les deux ont été faits en même temps.
 - Tickets fusionnés :
