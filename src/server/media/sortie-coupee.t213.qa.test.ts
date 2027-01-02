@@ -3,7 +3,9 @@
 // version longue) ne commencent jamais par une moitié d'emoji isolée ; seule
 // la tête est touchée (emojis entiers, drapeaux, accents gardés ailleurs) ; le
 // préfixe « [sortie d'erreur coupée] » reste ; le refus reste un refus ; une
-// sortie non coupée est rendue telle quelle.
+// sortie non coupée est rendue telle quelle. Depuis le tour 2, la moitié est
+// retirée dès la coupe (`runToolDetailed`) : `stderr` et tous les refus (code
+// non nul, arrêt brutal compris) en profitent.
 // Même faux ffmpeg que `images-coupees.t163.test.ts` (programme qui écrit des
 // octets précis sur sa sortie d'erreur). Les caractères sont construits par
 // leur numéro (aucun caractère invisible ni moitié d'emoji brute ici).
@@ -48,9 +50,13 @@ async function script(name: string, body: string): Promise<string> {
 let emitterCount = 0;
 /**
  * Faux programme qui écrit `pieces` (octets) sur sa sortie d'erreur en
- * écritures séparées (pause de `pauseMs` entre deux), puis sort avec `code`.
+ * écritures séparées (pause de `pauseMs` entre deux), puis sort avec `code`
+ * (ou s'arrête par le signal `signal`).
  */
-async function emitting(pieces: Buffer[], options: { pauseMs?: number; code?: number } = {}): Promise<string> {
+async function emitting(
+  pieces: Buffer[],
+  options: { pauseMs?: number; code?: number; signal?: NodeJS.Signals } = {},
+): Promise<string> {
   const n = ++emitterCount;
   const dataFile = path.join(scratch, `emetteur-${n}.json`);
   await writeFile(dataFile, JSON.stringify(pieces.map((p) => p.toString("base64"))));
@@ -66,6 +72,7 @@ async function emitting(pieces: Buffer[], options: { pauseMs?: number; code?: nu
       '  fs.writeSync(2, Buffer.from(p, "base64"));',
       "});",
       `process.exitCode = ${options.code ?? 0};`,
+      options.signal ? `process.kill(process.pid, ${JSON.stringify(options.signal)});` : "",
     ].join("\n"),
   );
   return script(`emetteur-${n}`, `exec ${shellQuote(process.execPath)} ${shellQuote(js)} ${shellQuote(dataFile)}`);
@@ -158,7 +165,9 @@ describe("T213 QA : coupe au milieu d'un emoji, moitié basse en tête", () => {
     const fake = await emitting([Buffer.from(text)]);
     const r = await raw(fake);
     expect(r.stderrTruncated).toBe(true);
-    expect(r.stderr).toBe(`${LOW}${"x".repeat(1999)}`);
+    // T213 tour 2 : la moitié est retirée dès la coupe (`runToolDetailed`).
+    expect(r.stderr).toBe("x".repeat(1999));
+    expect(r.stderr).toHaveLength(1999);
     await expectEverywhere(fake, `${PREFIX} ${"x".repeat(1999)}`);
   }, 60_000);
 
@@ -168,7 +177,8 @@ describe("T213 QA : coupe au milieu d'un emoji, moitié basse en tête", () => {
     const fake = await emitting([Buffer.from(text)]);
     const r = await raw(fake);
     expect(r.stderrTruncated).toBe(true);
-    expect(r.stderr).toBe(`${LOW}${"x".repeat(1998)}`);
+    expect(r.stderr).toBe("x".repeat(1998));
+    expect(r.stderr).toHaveLength(1998);
     await expectEverywhere(fake, `${PREFIX} ${"x".repeat(1998)}`);
   }, 60_000);
 
@@ -178,7 +188,9 @@ describe("T213 QA : coupe au milieu d'un emoji, moitié basse en tête", () => {
       const fake = await emitting([Buffer.from(text)]);
       const r = await raw(fake);
       expect(r.stderrTruncated).toBe(true);
-      expect(r.stderr).toBe(LOW);
+      // Moitié retirée, puis blancs rognés : la fin gardée est vide, mais la
+      // sortie reste marquée coupée (et donc refusée).
+      expect(r.stderr).toBe("");
       await expectEverywhere(fake, PREFIX);
     }
   }, 60_000);
@@ -189,8 +201,11 @@ describe("T213 QA : coupe au milieu d'un emoji, moitié basse en tête", () => {
     expect(text).toHaveLength(2002);
     const fake = await emitting([Buffer.from(text)]);
     const r = await raw(fake);
-    expect(r.stderr.startsWith(LOW)).toBe(true);
-    await expectEverywhere(fake, `${PREFIX} \n${ERROR_LINE}\n${tail}`);
+    // Moitié retirée à la coupe, puis le saut de ligne de tête est rogné.
+    expect(r.stderrTruncated).toBe(true);
+    expect(r.stderr).toBe(`${ERROR_LINE}\n${tail}`);
+    expect(r.stderr).toHaveLength(2002 - 3 - 1);
+    await expectEverywhere(fake, `${PREFIX} ${ERROR_LINE}\n${tail}`);
   }, 60_000);
 
   it("balayage de la coupe sur une suite d'emojis : moitié retirée seulement quand la coupe tombe au milieu, emojis entiers tous gardés", async () => {
@@ -199,9 +214,12 @@ describe("T213 QA : coupe au milieu d'un emoji, moitié basse en tête", () => {
       const fake = await emitting([Buffer.from(text)]);
       const r = await raw(fake);
       expect(r.stderrTruncated, `k=${k}`).toBe(true);
-      expect(r.stderr, `k=${k}`).toBe(text.slice(-2000));
-      expect(r.stderr.startsWith(LOW), `k=${k}`).toBe(k % 2 === 1);
-      const kept = k % 2 === 1 ? r.stderr.slice(1) : r.stderr;
+      // Garde : la coupe brute tombe au milieu d'un emoji seulement pour k impair.
+      expect(text.slice(-2000).startsWith(LOW), `k=${k}`).toBe(k % 2 === 1);
+      expect(r.stderr, `k=${k}`).toBe(k % 2 === 1 ? text.slice(-1999) : text.slice(-2000));
+      expect(r.stderr, `k=${k}`).toHaveLength(k % 2 === 1 ? 1999 : 2000);
+      expect(r.stderr.startsWith(EMOJI), `k=${k}`).toBe(true);
+      const kept = r.stderr;
       const error = await decodeError(fake, k % 2 === 0 ? "image/webp" : "image/png");
       expect(error.details, `k=${k}`).toBe(`${PREFIX} ${kept}`);
       expect(count(error.details, EMOJI), `k=${k}`).toBe(Math.floor((2000 - k) / 2));
@@ -218,7 +236,7 @@ describe("T213 QA : le reste du texte n'est pas touché", () => {
     expect(text).toHaveLength(2002);
     const fake = await emitting([Buffer.from(text)]);
     const r = await raw(fake);
-    expect(r.stderr).toBe(`${LOW}${filler}${middle}`);
+    expect(r.stderr).toBe(`${filler}${middle}`);
     const expected = `${PREFIX} ${filler}${middle}`;
     await expectEverywhere(fake, expected);
     expect(count(expected, EMOJI)).toBe(3);
@@ -230,7 +248,7 @@ describe("T213 QA : le reste du texte n'est pas touché", () => {
   it("drapeau coupé entre ses deux indicateurs : la moitié part, l'indicateur entier qui suit reste", async () => {
     const second = FLAG.slice(2);
     const midPair = await emitting([Buffer.from(`A${FLAG}${"x".repeat(1997)}`)]);
-    expect((await raw(midPair)).stderr.startsWith(`${FLAG.slice(1, 2)}${second}`)).toBe(true);
+    expect((await raw(midPair)).stderr).toBe(`${second}${"x".repeat(1997)}`);
     await expectEverywhere(midPair, `${PREFIX} ${second}${"x".repeat(1997)}`);
     const betweenPairs = await emitting([Buffer.from(`A${FLAG}${"x".repeat(1998)}`)]);
     await expectEverywhere(betweenPairs, `${PREFIX} ${second}${"x".repeat(1998)}`);
@@ -241,8 +259,9 @@ describe("T213 QA : le reste du texte n'est pas touché", () => {
     const fake = await emitting([block, block, block], { pauseMs: 30 });
     const r = await raw(fake);
     expect(r.stderrTruncated).toBe(true);
-    expect(r.stderr).toBe(`${LOW}${EMOJI.repeat(999)}b`);
-    expect(r.stderr.match(LONE_HALVES)).toHaveLength(1);
+    expect(r.stderr).toBe(`${EMOJI.repeat(999)}b`);
+    expect(r.stderr).toHaveLength(1999);
+    expect(r.stderr.match(LONE_HALVES)).toBeNull();
     await expectEverywhere(fake, `${PREFIX} ${EMOJI.repeat(999)}b`);
   }, 60_000);
 
@@ -262,9 +281,10 @@ describe("T213 QA : fins incomplètes et sorties non coupées", () => {
     const fake = await emitting([Buffer.from(`A${EMOJI}${"x".repeat(1998)}`), partial], { pauseMs: 30 });
     const r = await raw(fake);
     expect(r.stderrTruncated).toBe(true);
-    // Le caractère de remplacement final décale la coupe d'un cran : la
-    // moitié basse de l'emoji arrive en tête.
-    expect(r.stderr).toBe(`${LOW}${"x".repeat(1998)}${REPLACEMENT}`);
+    // La moitié basse de l'emoji arrive en tête de la fin gardée (que les
+    // deux écritures soient lues ensemble ou non) et elle est retirée.
+    expect(r.stderr).toBe(`${"x".repeat(1998)}${REPLACEMENT}`);
+    expect(r.stderr).toHaveLength(1999);
     await expectEverywhere(fake, `${PREFIX} ${"x".repeat(1998)}${REPLACEMENT}`);
   }, 60_000);
 
@@ -288,6 +308,7 @@ describe("T213 QA : fins incomplètes et sorties non coupées", () => {
     const fake = await emitting([Buffer.from(text)]);
     const r = await raw(fake);
     expect(r.stderrTruncated).toBe(false);
+    expect(r.stderr).toBe(text);
     await expectEverywhere(fake, text);
   }, 60_000);
 
@@ -303,6 +324,108 @@ describe("T213 QA : fins incomplètes et sorties non coupées", () => {
     const error = await decodeError(fake);
     expect(error.details).toBe(`${PREFIX} ${EMOJI}${"x".repeat(1998)}`);
     expect(count(error.details, PREFIX)).toBe(1);
+  }, 60_000);
+});
+
+/** Refus de `runToolDetailed` (un refus est attendu). */
+function rawError(ffmpeg: string): Promise<MediaToolError> {
+  return raw(ffmpeg).then(
+    () => {
+      throw new Error("accepté : un refus était attendu");
+    },
+    (e: unknown) => {
+      expect(e).toBeInstanceOf(MediaToolError);
+      return e as MediaToolError;
+    },
+  );
+}
+
+describe("T213 QA tour 2 : coupe nettoyée dans runToolDetailed", () => {
+  it("2 001 caractères dont un emoji entier juste au bord de la coupe : coupée, emoji gardé entier (rien retiré)", async () => {
+    const text = `x${EMOJI}${"x".repeat(1998)}`;
+    expect(text).toHaveLength(2001);
+    expect(text.slice(-2000).startsWith(EMOJI)).toBe(true);
+    const fake = await emitting([Buffer.from(text)]);
+    const r = await raw(fake);
+    expect(r.stderrTruncated).toBe(true);
+    expect(r.stderr).toBe(`${EMOJI}${"x".repeat(1998)}`);
+    expect(r.stderr).toHaveLength(2000);
+    await expectEverywhere(fake, `${PREFIX} ${EMOJI}${"x".repeat(1998)}`);
+  }, 60_000);
+
+  it("plusieurs emojis en tête, coupe au milieu du premier : seule sa moitié part, les 4 suivants restent", async () => {
+    const text = `A${EMOJI.repeat(5)}${"x".repeat(1991)}`;
+    expect(text).toHaveLength(2002);
+    const fake = await emitting([Buffer.from(text)]);
+    const r = await raw(fake);
+    expect(r.stderrTruncated).toBe(true);
+    expect(r.stderr).toBe(`${EMOJI.repeat(4)}${"x".repeat(1991)}`);
+    expect(r.stderr).toHaveLength(1999);
+    await expectEverywhere(fake, `${PREFIX} ${EMOJI.repeat(4)}${"x".repeat(1991)}`);
+  }, 60_000);
+
+  it("sortie coupée qui finit par un emoji arrivé en deux écritures (moitié haute en fin de morceau) : emoji final gardé entier", async () => {
+    const emojiBytes = Buffer.from(EMOJI);
+    const fake = await emitting(
+      [Buffer.concat([Buffer.from(`A${EMOJI}${"x".repeat(1997)}`), emojiBytes.subarray(0, 2)]), emojiBytes.subarray(2)],
+      { pauseMs: 30 },
+    );
+    const r = await raw(fake);
+    expect(r.stderrTruncated).toBe(true);
+    expect(r.stderr).toBe(`${"x".repeat(1997)}${EMOJI}`);
+    expect(r.stderr).toHaveLength(1999);
+    await expectEverywhere(fake, `${PREFIX} ${"x".repeat(1997)}${EMOJI}`);
+  }, 60_000);
+
+  it("petite écriture après une coupe nettoyée : la marque « coupée » reste, préfixe gardé, aucune moitié", async () => {
+    const fake = await emitting([Buffer.from(`A${EMOJI}${"x".repeat(1999)}`), Buffer.from("y")], { pauseMs: 30 });
+    const r = await raw(fake);
+    expect(r.stderrTruncated).toBe(true);
+    expect(r.stderr).toBe(`${"x".repeat(1999)}y`);
+    expect(r.stderr).toHaveLength(2000);
+    await expectEverywhere(fake, `${PREFIX} ${"x".repeat(1999)}y`);
+  }, 60_000);
+
+  it("code de plantage (139), sortie coupée au milieu d'un emoji : refus « plantage », détails exacts sans moitié", async () => {
+    const fake = await emitting([Buffer.from(`A${EMOJI.repeat(5)}${"x".repeat(1991)}`)], { code: 139 });
+    const error = await rawError(fake);
+    expect(error.message).toBe(`${fake} a échoué (code 139).`);
+    expect(error.crashed).toBe(true);
+    expect(error.timedOut).toBe(false);
+    expect(error.details).toBe(`${EMOJI.repeat(4)}${"x".repeat(1991)}`);
+    expect(error.details.isWellFormed()).toBe(true);
+  }, 60_000);
+
+  it("code non nul (2), sortie coupée faite d'une moitié puis de blancs : détails vides, toujours un refus", async () => {
+    const fake = await emitting([Buffer.from(`A${EMOJI}${"\n".repeat(1999)}`)], { code: 2 });
+    const error = await rawError(fake);
+    expect(error.message).toBe(`${fake} a échoué (code 2).`);
+    expect(error.crashed).toBe(false);
+    expect(error.details).toBe("");
+  }, 60_000);
+
+  it("arrêt brutal (SIGKILL et SIGABRT), sortie coupée au milieu d'un emoji : détails exacts sans moitié", async () => {
+    for (const signal of ["SIGKILL", "SIGABRT"] as const) {
+      const fake = await emitting([Buffer.from(`A${EMOJI}\n${ERROR_LINE}\n${"x".repeat(1997 - ERROR_LINE.length)}`)], {
+        signal,
+      });
+      const error = await rawError(fake);
+      expect(error.message, signal).toBe(`${fake} s'est arrêté brutalement (${signal}).`);
+      expect(error.crashed, signal).toBe(true);
+      expect(error.details, signal).toBe(`${ERROR_LINE}\n${"x".repeat(1997 - ERROR_LINE.length)}`);
+    }
+  }, 60_000);
+
+  it("code non nul et arrêt brutal, sortie NON coupée commençant par un emoji : détails identiques à la sortie (rognée)", async () => {
+    const text = `${EMOJI}${FLAG} ${ERROR_LINE} ${FAMILY}`;
+    const failing = await emitting([Buffer.from(`\n${text}\n`)], { code: 1 });
+    const e1 = await rawError(failing);
+    expect(e1.message).toBe(`${failing} a échoué (code 1).`);
+    expect(e1.details).toBe(text);
+    const killed = await emitting([Buffer.from(`\n${text}\n`)], { signal: "SIGKILL" });
+    const e2 = await rawError(killed);
+    expect(e2.message).toBe(`${killed} s'est arrêté brutalement (SIGKILL).`);
+    expect(e2.details).toBe(text);
   }, 60_000);
 });
 
