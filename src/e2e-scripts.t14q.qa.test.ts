@@ -206,11 +206,24 @@ const IMAGE = /["'`]((?:screenshots|thumbnails)\/[^"'`]+)["'`]/g;
  * Faux positifs prudents, gardés : une annotation de type (`xiboLayoutId:
  * number;`), une déstructuration (`const { xiboLayoutId } = row`), une clé
  * citée dans une liste (`f(a, xiboLayoutId, b)`, même dans un commentaire),
- * une affectation sans point-virgule suivie d'une autre ligne. Limites d'une
- * lecture du texte, non vues : une clé construite par gabarit
+ * une affectation sans point-virgule suivie d'une autre ligne. Depuis T215
+ * (vérifiés par src/e2e-scripts.t215.test.ts), aussi : un gabarit
+ * `` `${xiboLayoutId}` `` (vu comme propriété abrégée, rien n'est lu) ; une
+ * valeur admise suivie d'un commentaire `//` sans virgule puis `}` à la ligne
+ * suivante (`xiboLayoutId: 79000 // note`, 79000 lu) ; un commentaire entre
+ * le signe et la valeur (`xiboLayoutId: /* x *\/ 79000,`, rien n'est lu) ;
+ * `xiboLayoutId: 79000;` (79000 lu) ; toute clé `xibo…id` qui finit en
+ * minuscules est contrôlée comme un identifiant (`xiboValid: true`,
+ * `xiboGrid: 1 + 2` signalées ; `xiboPaid: 81600` admis) et le nombre qui
+ * suit son signe est lu par `ID_XIBO` (`1` pour `1 + 2`, pas `2` ; 81600,
+ * centaine 816). Limites
+ * d'une lecture du texte, non vues : une clé construite par gabarit
  * (`` [`xibo${x}Id`] ``) ou par une variable (`row[cle] = …`), une recopie
  * d'objet (`{ ...ligne }`, `Object.assign`), une méthode ou un accesseur
- * (`get xiboLayoutId()`), une affectation après `!` (`row.xiboLayoutId! = …`).
+ * (`get xiboLayoutId()`), une affectation après `!` (`row.xiboLayoutId! = …`) ;
+ * déjà avant T165, ni signalées ni lues : `xiboLayoutIds` (colonne tableau de
+ * `campaigns`, `xiboLayoutIds: [79000 + 1]`), le snake_case
+ * (`xibo_layout_id`), `?:` d'une clé optionnelle (`xiboLayoutId?: …`).
  * Une seule ligne : src/e2e-scripts.t116.qa.test.ts la relit telle quelle.
  */
 const CONSTRUIT = /[{,](?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n]*(?![^\n]))*[xX][iI][bB][oO][A-Za-z]*[iI][dD](?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n]*(?![^\n]))*(?=[,}])|[xX][iI][bB][oO][A-Za-z]*[iI][dD](?:[\s"'`\]]|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n]*(?![^\n]))*(?::\s*(?!(?:\d+|null|b\.xiboEventId)\s*(?:[,}\]]|$))|=(?![=>])\s*(?!(?:\d+|null|b\.xiboEventId)\s*(?:[,;}\]]|$))|(?:\*\*|<<|>>>?|&&|\|\||\?\?|[-+*\/%&|^])=\s*)\S+/g;
