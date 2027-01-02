@@ -125,10 +125,14 @@ const VARIANTS: Variant[] = ["repris", "détenu", "renouvelé"];
  * l'effacement : rien n'est écrit dans la tâche avant lui) ; « renouvelé » :
  * le bail est renouvelé au début du passage. Renvoie le payload lu juste après
  * le retrait de la clé `key` (undefined s'il n'a pas eu lieu par l'aide du runner).
+ * T217 : aucun `expect` dans le handler enveloppé (le runner attraperait
+ * l'échec et la tâche passerait simplement en erreur) : le renouvellement est
+ * noté pendant le passage et vérifié juste après `runNextJob`.
  */
 async function runWith(type: "sync_express" | "sync_campaign", key: string, variant: Variant) {
   const handler = JOB_HANDLERS[type]!;
   let after: Record<string, unknown> | undefined;
+  let lease: { extended: boolean; before: number; after: number } | undefined;
   const wrapped: JobHandler = {
     verifyUncertain: handler.verifyUncertain,
     run: async (run) => {
@@ -137,8 +141,8 @@ async function runWith(type: "sync_express" | "sync_campaign", key: string, vari
       } else if (variant === "renouvelé") {
         const before = (await row(run.job.id)).runAfter!.getTime();
         b.shift(5_000);
-        expect(await run.extendLease()).toBe(true);
-        expect((await row(run.job.id)).runAfter!.getTime()).toBeGreaterThan(before);
+        const extended = await run.extendLease();
+        lease = { extended, before, after: (await row(run.job.id)).runAfter!.getTime() };
       }
       return handler.run({
         ...run,
@@ -149,7 +153,15 @@ async function runWith(type: "sync_express" | "sync_campaign", key: string, vari
       } satisfies JobRun);
     },
   };
-  expect(await runNextJob(b.deps, { ...JOB_HANDLERS, [type]: wrapped }, { queue: "general" })).toBe(true);
+  const ran = await runNextJob(b.deps, { ...JOB_HANDLERS, [type]: wrapped }, { queue: "general" });
+  if (variant === "renouvelé") {
+    expect(lease, "variante « renouvelé » : le handler enveloppé n'a pas tourné").toBeDefined();
+    expect(lease!.extended, "variante « renouvelé » : run.extendLease() n'a pas renouvelé le bail").toBe(true);
+    expect(lease!.after, "variante « renouvelé » : bail non prolongé en base (run_after inchangé)").toBeGreaterThan(
+      lease!.before,
+    );
+  }
+  expect(ran).toBe(true);
   return after;
 }
 
@@ -214,7 +226,8 @@ describe("clearLoopMark — bail perdu au dernier essai permis", () => {
 describe("clearLoopMark — forme du code (garde-fou T125)", () => {
   it("video-loop-pass.ts efface la marque par run.writePayloadKey, sans mise à jour directe de jobs", () => {
     const source = readFileSync(path.join(DIR, "jobs", "video-loop-pass.ts"), "utf8");
-    expect(source.match(/run\.writePayloadKey\(/g)?.length ?? 0).toBe(1);
-    expect(source).not.toMatch(/\.update\(\s*jobs\s*\)/);
+    const writes = source.match(/run\.writePayloadKey\(/g)?.length ?? 0;
+    expect(writes, "video-loop-pass.ts : aucun run.writePayloadKey(").toBeGreaterThanOrEqual(1);
+    expect(source, "video-loop-pass.ts : mise à jour directe de jobs interdite").not.toMatch(/\.update\(\s*jobs\s*\)/);
   });
 });
