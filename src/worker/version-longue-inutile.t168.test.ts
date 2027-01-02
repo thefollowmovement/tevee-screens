@@ -247,6 +247,14 @@ describe("T168 — campagne dont le design change pendant la fabrication", () =>
     const loop = Number(/média Xibo n° (\d+)/.exec(sent ?? "")?.[1]);
     expect(Number.isInteger(loop) && loop > 0).toBe(true);
     expect(widgetsShowing(loop)).toEqual([]);
+    // T218 : l'attente ci-dessus passe aussi si la version longue n'est jamais envoyée (elle est
+    // déjà retirée au moment du contrôle) : le journal des requêtes du Xibo simulé montre l'envoi
+    // (`POST /api/library`) PUIS le retrait de CE média (`DELETE /api/library/{loop}`).
+    const requests = b.mock.requests();
+    const sentAt = requests.findIndex((r) => r.method === "POST" && r.path === "/api/library");
+    const removedAt = requests.findIndex((r) => r.method === "DELETE" && r.path === `/api/library/${loop}`);
+    expect(sentAt).toBeGreaterThanOrEqual(0);
+    expect(removedAt).toBeGreaterThan(sentAt);
     // … puis retirée par le ménage dès que la campagne a changé de contenu.
     expect(infos()).toContain(`Média ${video.id}\u00a0: version longue ${loop} retirée de Xibo (plus utilisée).`);
     expect(loopsInXibo(video.id)).toEqual([]);
